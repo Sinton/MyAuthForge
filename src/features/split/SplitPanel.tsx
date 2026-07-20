@@ -7,7 +7,7 @@ import { MAX_CHUNK_SIZE } from "../../lib/constants";
 import { createSharedSource, detectJsonKindFromContent, detectJsonKindFromPath } from "../../lib/workflow";
 import type { OutputConflictSummary, RunTask, SharedSourceSetter, SharedSourceState, SplitRequest, SplitSummary, Sub2apiPreviewSummary, TaskFileItem, TaskIssue, WorkflowNavigate } from "../../types";
 
-type SourceMode = "path" | "inline";
+export type SourceMode = "path" | "inline";
 
 type SplitPanelProps = {
   busy: boolean;
@@ -19,7 +19,6 @@ type SplitPanelProps = {
 
 export function SplitPanel({ busy, runTask, sharedSource, onSharedSourceChange, onNavigate }: SplitPanelProps) {
   const [sourceMode, setSourceMode] = useState<SourceMode>("path");
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [inputPath, setInputPath] = useState("");
   const [jsonContent, setJsonContent] = useState("");
   const [prefix, setPrefix] = useState("");
@@ -144,14 +143,27 @@ export function SplitPanel({ busy, runTask, sharedSource, onSharedSourceChange, 
       <div className="split-task-sheet">
         <section className="split-task-section">
           <StepHead index={1} title="选择 Sub2API 来源" description="本次分片只处理一个来源：文件路径或粘贴 JSON。" />
-          <Field
-            label="Sub2API JSON 文件"
-            value={inputPath}
-            onChange={updateInputPath}
+          <div className="split-source-toolbar">
+            <span className="split-source-toolbar-label">来源类型</span>
+            <div className="mode-switch split-source-mode-switch" aria-label="分片来源类型">
+              <button className={sourceMode === "path" ? "selected" : ""} onClick={() => setSourceMode("path")} disabled={busy}>
+                文件
+              </button>
+              <button className={sourceMode === "inline" ? "selected" : ""} onClick={() => setSourceMode("inline")} disabled={busy}>
+                粘贴 JSON
+              </button>
+            </div>
+            <span className="task-hint">{sourceMode === "path" ? "从磁盘读取 Sub2API JSON。" : "只使用粘贴内容，不读取文件路径。"}</span>
+          </div>
+
+          <SplitSourceInput
+            sourceMode={sourceMode}
+            inputPath={inputPath}
+            jsonContent={jsonContent}
+            busy={busy}
+            onInputPathChange={updateInputPath}
+            onJsonContentChange={setJsonContent}
             onBrowse={pickFile}
-            placeholder="请选择或粘贴 Sub2API JSON 文件路径"
-            disabled={busy}
-            description="初始不预设来源；也可以在高级输入中切换为粘贴 JSON。"
           />
 
           {detectedKind !== "unknown" && (
@@ -160,28 +172,6 @@ export function SplitPanel({ busy, runTask, sharedSource, onSharedSourceChange, 
               当前来源识别为 {detectedKind === "sub2api" ? "Sub2API 候选，可直接预览分片。" : "非典型 Sub2API 文件，请先预览确认。"}
             </div>
           )}
-
-          <details className="advanced-panel split-advanced-panel" open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-            <summary>高级输入：粘贴 JSON / 手动指定来源类型</summary>
-            <div className="advanced-panel-body">
-              <div className="source-mode-row">
-                <div className="mode-switch" aria-label="分片来源类型">
-                  <button className={sourceMode === "path" ? "selected" : ""} onClick={() => setSourceMode("path")} disabled={busy}>
-                    文件
-                  </button>
-                  <button className={sourceMode === "inline" ? "selected" : ""} onClick={() => setSourceMode("inline")} disabled={busy}>
-                    粘贴 JSON
-                  </button>
-                </div>
-                <span className="task-hint">{sourceMode === "path" ? "从磁盘读取 Sub2API JSON。" : "只使用下方粘贴的 JSON 内容。"}</span>
-              </div>
-
-              <label className="field">
-                <span>粘贴 Sub2API JSON 内容</span>
-                <textarea value={jsonContent} onChange={(event) => setJsonContent(event.target.value)} placeholder='{"accounts":[...]}' disabled={busy} />
-              </label>
-            </div>
-          </details>
 
           {sourceNotice && (
             <div className="source-alert">
@@ -241,6 +231,46 @@ export function SplitPanel({ busy, runTask, sharedSource, onSharedSourceChange, 
         void runSplit(true);
       }} />
     </Panel>
+  );
+}
+
+export function SplitSourceInput({
+  sourceMode,
+  inputPath,
+  jsonContent,
+  busy,
+  onInputPathChange,
+  onJsonContentChange,
+  onBrowse,
+}: {
+  sourceMode: SourceMode;
+  inputPath: string;
+  jsonContent: string;
+  busy: boolean;
+  onInputPathChange: (value: string) => void;
+  onJsonContentChange: (value: string) => void;
+  onBrowse: () => void;
+}) {
+  if (sourceMode === "inline") {
+    return (
+      <label className="field split-inline-source-field">
+        <span>粘贴 Sub2API JSON 内容</span>
+        <textarea value={jsonContent} onChange={(event) => onJsonContentChange(event.target.value)} placeholder='{"accounts":[...]}' disabled={busy} />
+        <small className="field-description">适合临时处理剪贴板内容；切回文件模式时不会读取这里的 JSON。</small>
+      </label>
+    );
+  }
+
+  return (
+    <Field
+      label="Sub2API JSON 文件"
+      value={inputPath}
+      onChange={onInputPathChange}
+      onBrowse={onBrowse}
+      placeholder="请选择或粘贴 Sub2API JSON 文件路径"
+      disabled={busy}
+      description="从磁盘读取单个 Sub2API JSON 文件；选择文件后会自动带出输出前缀。"
+    />
   );
 }
 

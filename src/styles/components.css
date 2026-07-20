@@ -2433,46 +2433,40 @@ textarea,
   margin-bottom: 12px;
 }
 
-.split-advanced-panel {
-  margin-top: 2px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.split-advanced-panel summary {
-  width: fit-content;
-  min-height: 30px;
-  padding: 0;
-}
-
-.split-advanced-panel summary::before {
-  content: "›";
-  font-size: 17px;
-  line-height: 1;
-  transition: transform 0.16s ease;
-}
-
-.split-advanced-panel[open] {
-  margin-top: 8px;
-  padding: 0 10px;
-  border: 1px solid #e1e6ed;
+.split-source-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 9px;
+  border: 1px solid #e6ebf1;
   border-radius: 7px;
   background: #f8fafc;
 }
 
-.split-advanced-panel[open] summary {
-  width: 100%;
-  border-bottom: 1px solid #e8ecf1;
+.split-source-toolbar-label {
+  color: #344054;
+  font-size: 11px;
+  font-weight: 950;
 }
 
-.split-advanced-panel[open] summary::before {
-  transform: rotate(90deg);
+.split-source-mode-switch {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
 }
 
-.split-advanced-panel[open] .advanced-panel-body {
-  padding-top: 10px;
+.split-source-mode-switch button {
+  min-height: 26px;
+  border-radius: 5px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.split-inline-source-field textarea {
+  min-height: 118px;
 }
 
 .split-tool-panel > .task-result-card {
