@@ -1,0 +1,45 @@
+:root {
+  color: #202733;
+  background: #f8f9fb;
+  font-family: "Bahnschrift", "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  text-rendering: geometricPrecision;
+  --client-bg: #eef1f5;
+  --bg: #f8f9fb;
+  --panel: #ffffff;
+  --panel-2: #f4f6f8;
+  --panel-3: #edf1f5;
+  --line: #dce2ea;
+  --line-bright: #b9c4d4;
+  --text: #202733;
+  --muted: #667085;
+  --soft: #8b95a5;
+  --blue: #2f80ed;
+  --cyan: #0891b2;
+  --green: #17b26a;
+  --amber: #d97706;
+  --red: #e5484d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 1120px;
+  min-height: 100vh;
+  background: #d9dde3;
+  overflow: hidden;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}

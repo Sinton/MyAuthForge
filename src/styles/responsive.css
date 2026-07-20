@@ -1,0 +1,148 @@
+@media (max-width: 1280px) {
+  body {
+    min-width: 980px;
+  }
+
+  .client-shell {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .client-nav {
+    padding: 14px 12px;
+  }
+
+  .config-grid,
+  .inspect-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .inspection-list {
+    min-width: 980px;
+  }
+
+  .inspection-list-head,
+  .inspect-row-main {
+    grid-template-columns: minmax(250px, 1.2fr) minmax(160px, 0.72fr) minmax(64px, 0.28fr) minmax(260px, 1fr) minmax(96px, 0.42fr) minmax(128px, 0.52fr);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 1020px) {
+  body {
+    min-width: 760px;
+  }
+
+  .client-shell {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+
+  .client-nav {
+    padding: 12px 10px;
+  }
+
+  .client-content-meta {
+    display: none;
+  }
+
+  .method-band,
+  .run-band-top,
+  .recommended-workflow,
+  .page-intro {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .workflow-steps {
+    flex-wrap: wrap;
+  }
+
+  .grid.two,
+  .grid.three,
+  .config-grid,
+  .inspect-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .section-heading,
+  .results-head {
+    flex-direction: column;
+  }
+
+  .filter-row,
+  .batch-actions {
+    width: 100%;
+  }
+
+  .dropdown-menu {
+    left: 0;
+    right: auto;
+    max-width: min(280px, calc(100vw - 48px));
+  }
+
+  .log-panel-head,
+  .log-row,
+  .task-file-row,
+  .task-action-row,
+  .workflow-action-bar,
+  .scan-sample-row,
+  .scan-directory-row {
+    grid-template-columns: 1fr;
+  }
+
+  .log-toolbar {
+    justify-content: flex-start;
+  }
+
+  .task-action-row,
+  .workflow-action-list {
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .task-file-row {
+    display: grid;
+  }
+
+  .task-file-row .secondary,
+  .workflow-action {
+    width: 100%;
+  }
+
+  .inspection-list-head {
+    display: none;
+  }
+
+  .inspection-list {
+    min-width: 0;
+  }
+
+  .inspect-row-main {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .inspect-row-http,
+  .inspect-row-suggestion,
+  .inspect-row-operation {
+    justify-content: flex-start;
+  }
+
+  .quota-stack.compact {
+    max-width: none;
+  }
+
+  .confirm-dialog {
+    max-height: calc(100vh - 28px);
+    padding: 16px;
+  }
+
+  .confirm-actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm-actions button {
+    width: 100%;
+  }
+}
