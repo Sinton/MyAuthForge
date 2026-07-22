@@ -12,7 +12,10 @@ describe("ConvertPanel", () => {
     expect(html).toContain("选择来源");
     expect(html).toContain("输出设置");
     expect(html).toContain("执行转换");
-    expect(html).toContain("高级输入");
+    expect(html).toContain("选择文件");
+    expect(html).toContain("粘贴 JSON");
+    expect(html).toContain("拖入 CPA/Token JSON 或认证目录");
+    expect(html).not.toContain("高级输入");
     expect(html).toContain("递归扫描目录");
     expect(html).toContain("高级输出：自动分片");
     expect(html).not.toContain("0 表示不主动分片");

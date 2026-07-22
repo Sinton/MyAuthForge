@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeftRight, Clipboard, FileJson, FolderOpen, Play, RotateCcw, Save, Scissors, Wand2 } from "lucide-react";
-import { selectDirectory, selectJsonFile, selectSaveJson } from "../../api/dialog";
+import { AlertTriangle, ArrowLeftRight, Clipboard, FileJson, Play, RotateCcw, Save, Scissors, Wand2 } from "lucide-react";
+import { selectDirectory, selectJsonFile, selectJsonFiles, selectSaveJson } from "../../api/dialog";
 import { checkOutputConflicts, convertToSub2api, listenReverseProgress, sub2apiToCpa } from "../../api/tauri";
-import { DropdownButton, Field, OverwriteConfirmDialog, PageIntro, Panel, ScenarioCard, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
-import { DEFAULT_EXPORT, DEFAULT_SOURCE, MAX_CHUNK_SIZE } from "../../lib/constants";
+import { Field, OverwriteConfirmDialog, PageIntro, Panel, ScenarioCard, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
+import { DEFAULT_EXPORT, MAX_CHUNK_SIZE } from "../../lib/constants";
 import { createSharedSource, detectJsonKindFromContent, detectJsonKindFromPath, detectedKindLabel, recommendedConvertMode, sourceKindFromPath } from "../../lib/workflow";
 import type {
   AppendLog,
@@ -20,9 +20,8 @@ import type {
   TaskProgressEvent,
   WorkflowNavigate,
 } from "../../types";
-
-type ConvertMode = "toSub2api" | "toCpa";
-type SourceMode = "path" | "inline";
+import { ConvertSourcePicker } from "./ConvertSourcePicker";
+import type { ConvertMode, ConvertSourceItem, ConvertSourceKind, ConvertSourceMode } from "./ConvertSourcePicker";
 
 type ConvertPanelProps = {
   busy: boolean;
@@ -35,10 +34,9 @@ type ConvertPanelProps = {
 
 export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedSourceChange, onNavigate }: ConvertPanelProps) {
   const [mode, setMode] = useState<ConvertMode>("toSub2api");
-  const [sourceMode, setSourceMode] = useState<SourceMode>("path");
-  const [advancedSourceOpen, setAdvancedSourceOpen] = useState(false);
+  const [sourceMode, setSourceMode] = useState<ConvertSourceMode>("path");
   const [advancedOutputOpen, setAdvancedOutputOpen] = useState(false);
-  const [inputPath, setInputPath] = useState(DEFAULT_SOURCE);
+  const [inputSources, setInputSources] = useState<ConvertSourceItem[]>([]);
   const [outputPath, setOutputPath] = useState(`${DEFAULT_EXPORT}\\sub2api-account-cpa-all.json`);
   const [outputDir, setOutputDir] = useState("..\\..\\sources\\exported_tokens");
   const [jsonContent, setJsonContent] = useState("");
@@ -50,52 +48,121 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   const [reverseProgress, setReverseProgress] = useState<TaskProgressEvent | null>(null);
   const [result, setResult] = useState<ConvertSummary | ReverseSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [sourceIssue, setSourceIssue] = useState("");
   const [overwriteSummary, setOverwriteSummary] = useState<OutputConflictSummary | null>(null);
   const [pendingOverwriteMode, setPendingOverwriteMode] = useState<ConvertMode | null>(null);
 
-  const hasPath = inputPath.trim().length > 0;
+  const primarySourcePath = inputSources[0]?.path ?? "";
+  const hasPath = inputSources.length > 0;
   const hasInline = jsonContent.trim().length > 0;
-  const sourceReady = sourceMode === "path" ? hasPath : hasInline;
-  const detectedKind = useMemo(() => (sourceMode === "inline" ? detectJsonKindFromContent(jsonContent) : detectJsonKindFromPath(inputPath)), [inputPath, jsonContent, sourceMode]);
+  const fileSourceIssue = useMemo(() => validateFileSources(mode, inputSources), [inputSources, mode]);
+  const activeSourceIssue = sourceMode === "path" ? sourceIssue || fileSourceIssue : "";
+  const sourceReady = sourceMode === "path" ? hasPath && !activeSourceIssue : hasInline;
+  const detectedKind = useMemo(
+    () => (sourceMode === "inline" ? detectJsonKindFromContent(jsonContent) : primarySourcePath ? detectJsonKindFromPath(primarySourcePath) : "unknown"),
+    [jsonContent, primarySourcePath, sourceMode],
+  );
   const recommendedMode = recommendedConvertMode(detectedKind);
   const reverseBatchIssue = mode === "toCpa" && groupReverseBatches ? validateReverseBatchSize(reverseBatchSize) : "";
-  const sourceNotice = useMemo(() => {
-    if (sourceMode === "path" && hasInline) return "当前选择“文件/目录”来源，粘贴 JSON 会被忽略。";
-    if (sourceMode === "inline" && hasPath) return "当前选择“粘贴 JSON”来源，文件路径会被忽略。";
-    return "";
-  }, [hasInline, hasPath, sourceMode]);
 
   useEffect(() => {
     if (!sharedSource?.sourcePath) return;
-    setInputPath(sharedSource.sourcePath);
+    setInputSources([convertSourceItem(sharedSource.sourcePath, sharedSource.sourceKind)]);
     setSourceMode("path");
+    setSourceIssue("");
     if (sharedSource.detectedKind === "sub2api") setMode("toCpa");
     if (sharedSource.detectedKind === "cpa-token") setMode("toSub2api");
   }, [sharedSource?.updatedAtMs]);
 
+  const resetSourceOutcome = () => {
+    setResult(null);
+    setErrorMessage("");
+    setOverwriteSummary(null);
+    setPendingOverwriteMode(null);
+  };
+
+  const switchConvertMode = (nextMode: ConvertMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setSourceMode("path");
+    setInputSources([]);
+    setJsonContent("");
+    setSourceIssue("");
+    onSharedSourceChange(null);
+    resetSourceOutcome();
+  };
+
+  const updateSources = (items: ConvertSourceItem[], replace = false) => {
+    const next = dedupeSources(replace ? items : [...inputSources, ...items]);
+    setInputSources(next);
+    setSourceIssue("");
+    resetSourceOutcome();
+    const first = next[0];
+    if (first) {
+      onSharedSourceChange(createSharedSource({ sourcePath: first.path, origin: "convert", sourceKind: first.kind }));
+    } else {
+      onSharedSourceChange(null);
+    }
+  };
+
   const pickInputDirectory = async () => {
     const selected = await selectDirectory();
     if (selected) {
-      setInputPath(selected);
-      setSourceMode("path");
-      onSharedSourceChange(createSharedSource({ sourcePath: selected, origin: "convert", sourceKind: "directory", detectedKind: "cpa-token" }));
+      updateSources([{ path: selected, kind: "directory" }]);
     }
   };
 
-  const pickInputJson = async () => {
+  const pickInputFiles = async () => {
+    if (mode === "toSub2api") {
+      const selected = await selectJsonFiles();
+      if (selected.length > 0) updateSources(selected.map((path) => ({ path, kind: "file" })));
+      return;
+    }
+
     const selected = await selectJsonFile();
-    if (selected) {
-      setInputPath(selected);
-      setSourceMode("path");
-      onSharedSourceChange(createSharedSource({ sourcePath: selected, origin: "convert", sourceKind: "file" }));
-    }
+    if (selected) updateSources([{ path: selected, kind: "file" }], true);
   };
 
-  const updateInputPath = (value: string) => {
-    setInputPath(value);
-    if (value.trim()) {
-      onSharedSourceChange(createSharedSource({ sourcePath: value, origin: "convert" }));
+  const handleDroppedPaths = (paths: string[]) => {
+    const cleanPaths = paths.map((path) => path.trim()).filter(Boolean);
+    if (mode === "toCpa") {
+      if (cleanPaths.length !== 1) {
+        setSourceIssue("Sub2API → CPA/Token 每次只能处理一个 JSON 文件，请重新拖入。");
+        return;
+      }
+      if (!isJsonPath(cleanPaths[0])) {
+        setSourceIssue("反向转换只接受单个 .json 文件，不支持目录或其他文件类型。");
+        return;
+      }
+      updateSources([{ path: cleanPaths[0], kind: "file" }], true);
+      return;
     }
+
+    updateSources(cleanPaths.map((path) => convertSourceItem(path)));
+  };
+
+  const removeInputSource = (path: string) => {
+    const next = inputSources.filter((source) => source.path !== path);
+    setInputSources(next);
+    setSourceIssue("");
+    resetSourceOutcome();
+    const first = next[0];
+    onSharedSourceChange(first ? createSharedSource({ sourcePath: first.path, origin: "convert", sourceKind: first.kind }) : null);
+  };
+
+  const clearInputSources = () => {
+    setInputSources([]);
+    setSourceIssue("");
+    onSharedSourceChange(null);
+    resetSourceOutcome();
+  };
+
+  const changeSourceMode = (nextMode: ConvertSourceMode) => {
+    setSourceMode(nextMode);
+    setSourceIssue("");
+    const first = inputSources[0];
+    onSharedSourceChange(nextMode === "path" && first ? createSharedSource({ sourcePath: first.path, origin: "convert", sourceKind: first.kind }) : null);
+    resetSourceOutcome();
   };
 
   const pickOutput = async () => {
@@ -110,7 +177,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   };
 
   const buildConvertRequest = (overwriteExisting = false): ConvertRequest => ({
-    input_paths: sourceMode === "path" ? [inputPath] : [],
+    input_paths: sourceMode === "path" ? inputSources.map((source) => source.path) : [],
     json_contents: sourceMode === "inline" ? [{ name: "inline.json", content: jsonContent }] : [],
     recursive,
     output_path: outputPath.trim() || null,
@@ -120,7 +187,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   });
 
   const buildReverseRequest = (overwriteExisting = false, taskId?: string): ReverseRequest => ({
-    input_path: sourceMode === "path" ? inputPath : null,
+    input_path: sourceMode === "path" ? primarySourcePath : null,
     json_content: sourceMode === "inline" ? jsonContent : null,
     output_dir: outputDir.trim() || null,
     batch_size: groupReverseBatches ? reverseBatchSize : null,
@@ -164,7 +231,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   const prepareExecute = async () => {
     if (busy) return;
     if (!sourceReady) {
-      appendLog("转换来源为空，请先选择文件/目录或粘贴 JSON。", "warning", { mode, sourceMode }, "convert");
+      appendLog(activeSourceIssue || "转换来源为空，请先选择文件或粘贴 JSON。", "warning", { mode, sourceMode }, "convert");
       return;
     }
 
@@ -229,7 +296,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
             disabled={busy}
             badge={recommendedMode === "toSub2api" ? "推荐" : undefined}
             meta="适合批量导入、统一分片"
-            onClick={() => setMode("toSub2api")}
+            onClick={() => switchConvertMode("toSub2api")}
           />
           <ScenarioCard
             title="Sub2API 拆回 CPA/Token"
@@ -239,7 +306,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
             disabled={busy}
             badge={recommendedMode === "toCpa" ? "推荐" : undefined}
             meta="适合回到认证文件管理"
-            onClick={() => setMode("toCpa")}
+            onClick={() => switchConvertMode("toCpa")}
           />
         </div>
 
@@ -249,7 +316,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
             已识别为 {detectedKindLabel(detectedKind)}，
             {recommendedMode === mode ? "当前转换方向匹配。" : "建议切换到推荐转换方向。"}
             {recommendedMode && recommendedMode !== mode && (
-              <button type="button" className="secondary compact" onClick={() => setMode(recommendedMode)}>
+              <button type="button" className="secondary compact" onClick={() => switchConvertMode(recommendedMode)}>
                 切换推荐方向
               </button>
             )}
@@ -257,81 +324,27 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
         )}
 
         <section className="task-step-card">
-          <StepHead index={1} title="选择来源" description="明确本次只处理文件/目录或粘贴 JSON，避免两个入口同时生效造成误解。" />
-          <Field
-            label={mode === "toSub2api" ? "CPA/Token 文件或目录" : "Sub2API JSON 文件"}
-            value={inputPath}
-            onChange={updateInputPath}
-            browseControl={
-              mode === "toSub2api" ? (
-                <DropdownButton
-                  label="选择来源"
-                  icon={<FolderOpen size={16} />}
-                  disabled={busy}
-                  items={[
-                    {
-                      key: "directory",
-                      label: "选择文件夹",
-                      description: "扫描目录内 CPA/Token JSON",
-                      icon: <FolderOpen />,
-                      onSelect: pickInputDirectory,
-                    },
-                    {
-                      key: "json-file",
-                      label: "选择 JSON 文件",
-                      description: "只处理指定认证文件",
-                      icon: <FileJson />,
-                      onSelect: pickInputJson,
-                    },
-                  ]}
-                />
-              ) : undefined
-            }
-            onBrowse={mode === "toCpa" ? pickInputJson : undefined}
-            disabled={busy}
-            description={mode === "toSub2api" ? "可选择 CPA/Token 目录或单个认证 JSON。" : "用于反导出为多个单账号 token JSON。"}
+          <StepHead index={1} title="选择来源" description="直接选择文件、拖入目录或粘贴 JSON；当前只会处理选中的输入方式。" />
+          <ConvertSourcePicker
+            mode={mode}
+            sourceMode={sourceMode}
+            sources={inputSources}
+            jsonContent={jsonContent}
+            recursive={recursive}
+            busy={busy}
+            issue={activeSourceIssue}
+            onSourceModeChange={changeSourceMode}
+            onPickFiles={pickInputFiles}
+            onPickDirectory={pickInputDirectory}
+            onPathsDropped={handleDroppedPaths}
+            onRemoveSource={removeInputSource}
+            onClearSources={clearInputSources}
+            onJsonContentChange={(value) => {
+              setJsonContent(value);
+              resetSourceOutcome();
+            }}
+            onRecursiveChange={setRecursive}
           />
-
-          {mode === "toSub2api" && (
-            <div className="options">
-              <label>
-                <input type="checkbox" checked={recursive} onChange={(event) => setRecursive(event.target.checked)} disabled={busy || sourceMode === "inline"} />
-                递归扫描目录
-              </label>
-              <span className="muted-option">{sourceMode === "inline" ? "粘贴 JSON 无需递归扫描" : "仅在选择文件夹时生效"}</span>
-            </div>
-          )}
-
-          <details className="advanced-panel" open={advancedSourceOpen} onToggle={(event) => setAdvancedSourceOpen(event.currentTarget.open)}>
-            <summary>高级输入：粘贴 JSON / 手动指定来源类型</summary>
-            <div className="advanced-panel-body">
-              <div className="source-mode-row">
-                <div className="mode-switch" aria-label="来源类型">
-                  <button className={sourceMode === "path" ? "selected" : ""} onClick={() => setSourceMode("path")} disabled={busy}>
-                    文件/目录
-                  </button>
-                  <button className={sourceMode === "inline" ? "selected" : ""} onClick={() => setSourceMode("inline")} disabled={busy}>
-                    粘贴 JSON
-                  </button>
-                </div>
-                <span className="task-hint">
-                  {sourceMode === "path" ? "从磁盘读取 JSON；目录可按需递归扫描。" : "只使用下方粘贴内容，不读取文件路径。"}
-                </span>
-              </div>
-
-              <label className="field">
-                <span>粘贴 JSON 内容</span>
-                <textarea value={jsonContent} onChange={(event) => setJsonContent(event.target.value)} placeholder="{...}" disabled={busy} />
-              </label>
-            </div>
-          </details>
-
-          {sourceNotice && (
-            <div className="source-alert">
-              <AlertTriangle size={16} />
-              {sourceNotice}
-            </div>
-          )}
         </section>
 
         <section className="task-step-card">
@@ -408,9 +421,9 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
 
       {result &&
         (isConvertSummary(result) ? (
-          <ConvertResult summary={result} sourcePath={inputPath} onSharedSourceChange={onSharedSourceChange} onNavigate={onNavigate} />
+          <ConvertResult summary={result} sourcePath={primarySourcePath} onSharedSourceChange={onSharedSourceChange} onNavigate={onNavigate} />
         ) : (
-          <ReverseResult summary={result} sourcePath={inputPath} onSharedSourceChange={onSharedSourceChange} onNavigate={onNavigate} />
+          <ReverseResult summary={result} sourcePath={primarySourcePath} onSharedSourceChange={onSharedSourceChange} onNavigate={onNavigate} />
         ))}
       <OverwriteConfirmDialog summary={overwriteSummary} busy={busy} onCancel={() => setOverwriteSummary(null)} onConfirm={confirmOverwrite} />
     </Panel>
@@ -699,6 +712,36 @@ function convertLogDetail(summary: ConvertSummary | ReverseSummary) {
     batches: summary.batches,
     memory_files: summary.files.length,
   };
+}
+
+function convertSourceItem(path: string, kind?: SharedSourceState["sourceKind"]): ConvertSourceItem {
+  let sourceKind: ConvertSourceKind = isJsonPath(path) ? "file" : "unknown";
+  if (kind === "file" || kind === "directory") sourceKind = kind;
+  return { path: path.trim(), kind: sourceKind };
+}
+
+function dedupeSources(sources: ConvertSourceItem[]) {
+  const seen = new Set<string>();
+  return sources.flatMap((source) => {
+    const path = source.path.trim();
+    if (!path) return [];
+    const key = path.replace(/\\/g, "/").toLocaleLowerCase();
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...source, path }];
+  });
+}
+
+function validateFileSources(mode: ConvertMode, sources: ConvertSourceItem[]) {
+  if (mode !== "toCpa" || sources.length === 0) return "";
+  if (sources.length > 1) return "Sub2API → CPA/Token 每次只能处理一个 JSON 文件。";
+  const source = sources[0];
+  if (source.kind === "directory" || !isJsonPath(source.path)) return "反向转换只接受单个 .json 文件，不支持目录。";
+  return "";
+}
+
+function isJsonPath(path: string) {
+  return /\.json$/i.test(path.trim());
 }
 
 export function validateReverseBatchSize(value: number) {

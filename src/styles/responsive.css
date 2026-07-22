@@ -109,6 +109,31 @@
     width: 100%;
   }
 
+  .convert-source-mode {
+    width: 100%;
+  }
+
+  .convert-source-mode button {
+    flex: 1;
+  }
+
+  .file-drop-zone-main {
+    flex-direction: column;
+  }
+
+  .file-drop-zone-copy {
+    text-align: center;
+  }
+
+  .file-drop-zone-actions,
+  .file-drop-zone-actions .secondary {
+    width: 100%;
+  }
+
+  .convert-source-selection > header {
+    align-items: flex-start;
+  }
+
   .inspection-list-head {
     display: none;
   }

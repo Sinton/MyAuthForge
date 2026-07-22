@@ -1,6 +1,7 @@
 export { ConfigCell } from "./ConfigCell";
 export { DropdownButton, type DropdownMenuItem } from "./DropdownButton";
 export { Field } from "./Field";
+export { FileDropZone } from "./FileDropZone";
 export { FilterButton } from "./FilterButton";
 export { IconButton } from "./IconButton";
 export { LogPanel } from "./LogPanel";
