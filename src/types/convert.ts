@@ -118,4 +118,8 @@ export type OutputConflictSummary = {
   conflicts: OutputConflictItem[];
   accounts?: number | null;
   estimated_parts?: number | null;
+  source_files?: number | null;
+  source_contents?: number | null;
+  duplicates_skipped?: number | null;
+  skipped_invalid?: number | null;
 };

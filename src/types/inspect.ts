@@ -1,5 +1,12 @@
 import type { NamedJsonContent } from "./common";
 
+export type AuthRegistryRequest = {
+  input_path: string;
+  recursive: boolean;
+  task_id?: string | null;
+  batch_size?: number | null;
+};
+
 export type InspectPhase = "idle" | "loaded" | "inspecting" | "inspected";
 export type ProcessFilter = "all" | "needs" | "ok";
 export type RecommendationKey = "pending" | "relogin" | "delete" | "disable" | "enable" | "keep" | "review";

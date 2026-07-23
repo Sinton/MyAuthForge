@@ -2,7 +2,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from "rea
 import { createAppLogEntry } from "../lib/logs";
 import type { AppendLog, AppLogEntry, LogScope, RunTask, SharedSourceState, TabId, WorkflowNavigate } from "../types";
 import { APP_TABS, type AppTabDefinition } from "./tabs";
-import { compactPath, sourceKindLabel, sourceSummaryLabel } from "./sourceDisplay";
+import { compactPath, sourceKindLabel } from "./sourceDisplay";
 
 const WORKFLOW_DISMISSED_STORAGE_KEY = "sub2api.workflow.dismissed";
 
@@ -23,7 +23,6 @@ type AppRuntimeValue = {
   dismissWorkflow: () => void;
   sourceLabel: string;
   sourceKindText: string;
-  sourceSummaryText: string;
 };
 
 const AppRuntimeContext = createContext<AppRuntimeValue | null>(null);
@@ -40,7 +39,6 @@ export function AppRuntimeProvider({ children }: { children: ReactNode }) {
   const latestLog = visibleLog[0]?.message ?? "等待任务";
   const sourceLabel = sharedSource?.sourcePath ? compactPath(sharedSource.sourcePath) : "未选择来源";
   const sourceKindText = sourceKindLabel(sharedSource);
-  const sourceSummaryText = sourceSummaryLabel(sharedSource);
 
   const appendLog: AppendLog = (message, level = "info", detail, scope = tab) => {
     setLog((items) => [createAppLogEntry(message, level, detail, scope), ...items].slice(0, 200));
@@ -96,7 +94,6 @@ export function AppRuntimeProvider({ children }: { children: ReactNode }) {
         dismissWorkflow,
         sourceLabel,
         sourceKindText,
-        sourceSummaryText,
       }}
     >
       {children}

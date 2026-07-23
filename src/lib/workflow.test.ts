@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  bestSub2apiSample,
   createSharedSource,
   detectJsonKindFromContent,
   detectJsonKindFromPath,
-  detectJsonKindFromScan,
   recommendedConvertMode,
   sourceKindFromPath,
 } from "./workflow";
@@ -24,22 +22,13 @@ describe("workflow helpers", () => {
     expect(detectJsonKindFromContent('{"hello":true}')).toBe("unknown");
   });
 
-  it("builds recommendations from preflight samples", () => {
-    const summary = {
-      json_files: 2,
-      total_files: 3,
-      samples: ["C:\\out\\sub2api-account-cpa-all.json", "C:\\auth\\person.k12.json"],
-      by_directory: {},
-    };
-
-    expect(detectJsonKindFromScan(summary)).toBe("sub2api");
-    expect(bestSub2apiSample(summary.samples)).toContain("sub2api");
+  it("builds recommendations from detected source kind", () => {
     expect(recommendedConvertMode("sub2api")).toBe("toCpa");
     expect(recommendedConvertMode("cpa-token")).toBe("toSub2api");
   });
 
   it("creates timestamped shared source state", () => {
-    const source = createSharedSource({ sourcePath: "C:\\auth", origin: "scan", detectedKind: "cpa-token" });
+    const source = createSharedSource({ sourcePath: "C:\\auth", origin: "app", detectedKind: "cpa-token" });
 
     expect(source.sourceKind).toBe("directory");
     expect(source.detectedKind).toBe("cpa-token");

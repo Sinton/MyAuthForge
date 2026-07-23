@@ -29,7 +29,7 @@ export function InspectPage({ runTask, busy, appendLog, sharedSource }: InspectP
         </div>
         <div className="method-copy">
           <strong>当前方式：本机巡检</strong>
-          <span>选择认证来源后会生成本地 Auth Registry；点击开始巡检后只对可巡检的 codex/openai 账号请求 Codex 用量接口。</span>
+          <span>选择认证来源后会自动解析 Auth Registry，并展示可巡检、禁用、无效和过期摘要；点击开始巡检后才请求 Codex 用量接口。</span>
         </div>
       </section>
 

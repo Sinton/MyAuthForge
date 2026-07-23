@@ -19,6 +19,7 @@ export type {
   TaskIssue,
 } from "./convert";
 export type {
+  AuthRegistryRequest,
   ActionFilter,
   InspectPhase,
   InspectRequest,
@@ -33,13 +34,10 @@ export type {
   TrashMoveSummary,
 } from "./inspect";
 export type { TabId } from "./navigation";
-export type { ScanRequest, ScanSummary } from "./scan";
 export type {
   DetectedJsonKind,
-  ScanWorkflowSummary,
   SharedSourceSetter,
   SharedSourceState,
-  SharedSourceSummary,
   SourceKind,
   WorkflowAction,
   WorkflowNavigate,

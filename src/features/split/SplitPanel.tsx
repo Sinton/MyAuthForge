@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeftRight, Clipboard, Eye, Play, RotateCcw, Scissors } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Clipboard, Eye, Play, Scissors } from "lucide-react";
 import { selectJsonFile } from "../../api/dialog";
 import { checkOutputConflicts, previewSub2api, splitSub2api } from "../../api/tauri";
 import { Field, OverwriteConfirmDialog, Panel, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
@@ -118,7 +118,7 @@ export function SplitPanel({ busy, runTask, sharedSource, onSharedSourceChange, 
     if (!canExecute || busy) return;
     setErrorMessage("");
     try {
-      const conflictSummary = await runTask("输出覆盖预检", () => checkOutputConflicts({ task: "split_sub2api", split: buildSplitRequest(false) }), "split");
+      const conflictSummary = await runTask("检查输出路径冲突", () => checkOutputConflicts({ task: "split_sub2api", split: buildSplitRequest(false) }), "split");
       if (conflictSummary?.conflicts.length) {
         setOverwriteSummary(conflictSummary);
         return;
@@ -366,13 +366,6 @@ function SplitResult({ summary, onNavigate }: { summary: SplitSummary; onNavigat
             description: "继续处理账号 JSON",
             icon: <ArrowLeftRight size={15} />,
             onSelect: () => onNavigate("convert"),
-          },
-          {
-            key: "scan",
-            label: "返回预检",
-            description: "检查来源目录",
-            icon: <RotateCcw size={15} />,
-            onSelect: () => onNavigate("scan"),
           },
         ]}
       />

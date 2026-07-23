@@ -1,2 +1,1 @@
-export type TabId = "inspect" | "convert" | "scan" | "split";
-
+export type TabId = "inspect" | "convert" | "split";

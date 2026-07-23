@@ -6,7 +6,7 @@ describe("App shell", () => {
   it("uses a desktop client shell and keeps real actions", () => {
     const html = renderToStaticMarkup(<App />);
 
-    expect(html).toContain("目录预检");
+    expect(html).not.toContain("目录预检");
     expect(html).toContain("client-shell");
     expect(html).toContain("client-nav");
     expect(html).toContain("client-workspace");
@@ -17,7 +17,6 @@ describe("App shell", () => {
     expect(html).toContain("把超大 Sub2API 文件拆成小片");
     expect(html).toContain("巡检");
     expect(html).toContain("互转");
-    expect(html).toContain("预检");
     expect(html).toContain("分片");
     expect(html).toContain("刷新");
     expect(html).toContain("源码");

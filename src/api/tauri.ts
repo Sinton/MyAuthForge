@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   ConvertRequest,
   ConvertSummary,
+  AuthRegistryRequest,
   InspectResultBatchEvent,
   InspectRequest,
   InspectSummary,
@@ -11,8 +12,6 @@ import type {
   PreviewSub2apiRequest,
   ReverseRequest,
   ReverseSummary,
-  ScanRequest,
-  ScanSummary,
   SplitRequest,
   SplitSummary,
   Sub2apiPreviewSummary,
@@ -26,11 +25,7 @@ export const INSPECT_PROGRESS_EVENT = "inspect-progress";
 export const INSPECT_RESULT_BATCH_EVENT = "inspect-result-batch";
 export const REVERSE_PROGRESS_EVENT = "reverse-progress";
 
-export function scanDirectory(request: ScanRequest) {
-  return invoke<ScanSummary>("scan_directory", { request });
-}
-
-export function loadAuthDirectory(request: ScanRequest) {
+export function loadAuthDirectory(request: AuthRegistryRequest) {
   return invoke<InspectSummary>("load_auth_directory", { request });
 }
 

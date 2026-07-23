@@ -1,4 +1,4 @@
-import { ArrowLeftRight, FolderSearch, Radar, Scissors, X } from "lucide-react";
+import { ArrowLeftRight, Radar, Scissors, X } from "lucide-react";
 import type { TabId } from "../../types";
 
 type RecommendedWorkflowProps = {
@@ -11,13 +11,9 @@ export function RecommendedWorkflow({ onNavigate, onDismiss }: RecommendedWorkfl
     <section className="recommended-workflow" aria-label="推荐流程">
       <div className="workflow-title">
         <span>推荐流程</span>
-        <strong>先预检来源，再转换或巡检，最后按需分片。</strong>
+        <strong>直接进入业务页面，各任务会在执行前显示来源或账号摘要。</strong>
       </div>
       <div className="workflow-steps">
-        <button type="button" onClick={() => onNavigate("scan")}>
-          <FolderSearch size={16} />
-          <span>目录预检</span>
-        </button>
         <button type="button" onClick={() => onNavigate("convert")}>
           <ArrowLeftRight size={16} />
           <span>账号互转</span>

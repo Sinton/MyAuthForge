@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Clipboard, FileJson, Play, RotateCcw, Scissors, Wand2 } from "lucide-react";
+import { ArrowLeftRight, Clipboard, FileJson, Play, Scissors, Wand2 } from "lucide-react";
 import { selectDirectory, selectJsonFile, selectJsonFiles, selectSaveJson } from "../../api/dialog";
 import { checkOutputConflicts, convertToSub2api, listenReverseProgress, sub2apiToCpa } from "../../api/tauri";
 import { OverwriteConfirmDialog, PageIntro, Panel, ScenarioCard, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
 import { MAX_CHUNK_SIZE } from "../../lib/constants";
-import { createSharedSource, detectJsonKindFromContent, detectJsonKindFromPath, detectedKindLabel, recommendedConvertMode, sourceKindFromPath } from "../../lib/workflow";
+import { createSharedSource, detectJsonKindFromContent, detectJsonKindFromPath, detectedKindLabel, recommendedConvertMode } from "../../lib/workflow";
 import type {
   AppendLog,
   ConvertOutputPreferences,
   ConvertRequest,
   ConvertSummary,
   ForwardOutputMode,
+  OutputConflictRequest,
   OutputConflictSummary,
   ReverseRequest,
   ReverseOutputMode,
@@ -25,6 +26,7 @@ import type {
 import { ConvertOutputSettings } from "./ConvertOutputSettings";
 import { ConvertSourcePicker } from "./ConvertSourcePicker";
 import type { ConvertMode, ConvertSourceItem, ConvertSourceKind, ConvertSourceMode } from "./ConvertSourcePicker";
+import { ConvertSourceSummary } from "./ConvertSourceSummary";
 import { LargeOutputConfirmDialog } from "./LargeOutputConfirmDialog";
 import { MemoryJsonOutput } from "./MemoryJsonOutput";
 
@@ -61,6 +63,9 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   const [result, setResult] = useState<ConvertSummary | ReverseSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [sourceIssue, setSourceIssue] = useState("");
+  const [sourcePreview, setSourcePreview] = useState<OutputConflictSummary | null>(null);
+  const [sourcePreviewLoading, setSourcePreviewLoading] = useState(false);
+  const [sourcePreviewError, setSourcePreviewError] = useState("");
   const [overwriteSummary, setOverwriteSummary] = useState<OutputConflictSummary | null>(null);
   const [pendingOverwriteTarget, setPendingOverwriteTarget] = useState<ExecutionTarget | null>(null);
   const [largeOutputPreflight, setLargeOutputPreflight] = useState<LargeOutputPreflight | null>(null);
@@ -84,6 +89,59 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   useEffect(() => {
     saveOutputPreferences(outputPreferences);
   }, [outputPreferences]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSourcePreview(null);
+    setSourcePreviewError("");
+    setSourcePreviewLoading(false);
+    if (!sourceReady) return;
+
+    const timer = window.setTimeout(() => {
+      setSourcePreviewLoading(true);
+      const request: OutputConflictRequest =
+        mode === "toSub2api"
+          ? {
+              task: "convert_to_sub2api",
+              convert: {
+                input_paths: sourceMode === "path" ? inputSources.map((source) => source.path) : [],
+                json_contents: sourceMode === "inline" ? [{ name: "inline.json", content: jsonContent }] : [],
+                recursive,
+                output_path: null,
+                chunk_size: null,
+                output_prefix: null,
+                overwrite_existing: false,
+              },
+            }
+          : {
+              task: "sub2api_to_cpa",
+              reverse: {
+                input_path: sourceMode === "path" ? primarySourcePath : null,
+                json_content: sourceMode === "inline" ? jsonContent : null,
+                output_dir: null,
+                batch_size: null,
+                task_id: null,
+                overwrite_existing: false,
+              },
+            };
+
+      void checkOutputConflicts(request)
+        .then((summary) => {
+          if (!cancelled) setSourcePreview(summary);
+        })
+        .catch((error) => {
+          if (!cancelled) setSourcePreviewError(error instanceof Error ? error.message : String(error));
+        })
+        .finally(() => {
+          if (!cancelled) setSourcePreviewLoading(false);
+        });
+    }, sourceMode === "inline" ? 600 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [inputSources, jsonContent, mode, primarySourcePath, recursive, sourceMode, sourceReady]);
 
   useEffect(() => {
     if (!sharedSource?.sourcePath) return;
@@ -268,7 +326,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
   const preflightExecution = async (target: ExecutionTarget, skipLargeConfirm = false) => {
     try {
       const summary = await runTask(
-        "输出预检",
+        "检查输出路径冲突",
         () =>
           checkOutputConflicts(
             target.mode === "toSub2api"
@@ -343,7 +401,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
         title="把账号 JSON 安全地合并或拆回"
         description="先确认来源和输出，再执行写入；如果目标文件已存在，会先提示你确认覆盖。"
       />
-      {busy && <TaskRunningBanner message="正在处理账号 JSON" detail="大目录会先做覆盖预检和本地解析，请稍等。" />}
+      {busy && <TaskRunningBanner message="正在处理账号 JSON" detail="大目录会先解析来源并检查输出路径冲突，请稍等。" />}
       {reverseProgress && <ReverseProgressPanel progress={reverseProgress} />}
       {errorMessage && (
         <TaskResultCard
@@ -411,6 +469,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
             }}
             onRecursiveChange={setRecursive}
           />
+          <ConvertSourceSummary mode={mode} loading={sourcePreviewLoading} summary={sourcePreview} error={sourcePreviewError} />
         </section>
 
         <section className="task-step-card">
@@ -577,13 +636,6 @@ function ConvertResult({
               onNavigate("split", outputSource);
             },
           },
-          {
-            key: "scan",
-            label: "返回预检",
-            description: "回到来源目录检查",
-            icon: <RotateCcw size={15} />,
-            onSelect: () => onNavigate("scan", createSharedSource({ sourcePath, origin: "convert", sourceKind: sourceKindFromPath(sourcePath) })),
-          },
         ]}
       />
     </TaskResultCard>
@@ -654,13 +706,6 @@ function ReverseResult({
               onSharedSourceChange(outputSource);
               onNavigate("convert", outputSource);
             },
-          },
-          {
-            key: "scan",
-            label: "返回预检",
-            description: "检查原始来源",
-            icon: <RotateCcw size={15} />,
-            onSelect: () => onNavigate("scan", createSharedSource({ sourcePath, origin: "convert", sourceKind: sourceKindFromPath(sourcePath) })),
           },
         ]}
       />

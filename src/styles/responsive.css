@@ -84,9 +84,7 @@
   .log-row,
   .task-file-row,
   .task-action-row,
-  .workflow-action-bar,
-  .scan-sample-row,
-  .scan-directory-row {
+  .workflow-action-bar {
     grid-template-columns: 1fr;
   }
 
@@ -132,6 +130,10 @@
 
   .convert-source-selection > header {
     align-items: flex-start;
+  }
+
+  .convert-source-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .output-mode-grid,

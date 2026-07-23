@@ -41,20 +41,11 @@ pub struct NamedJsonContent {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct ScanRequest {
+pub struct AuthRegistryRequest {
     pub input_path: String,
     pub recursive: bool,
     pub task_id: Option<String>,
     pub batch_size: Option<usize>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ScanSummary {
-    pub input_path: String,
-    pub json_files: usize,
-    pub total_files: usize,
-    pub samples: Vec<String>,
-    pub by_directory: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -163,6 +154,10 @@ pub struct OutputConflictSummary {
     pub conflicts: Vec<OutputConflictItem>,
     pub accounts: Option<usize>,
     pub estimated_parts: Option<usize>,
+    pub source_files: Option<usize>,
+    pub source_contents: Option<usize>,
+    pub duplicates_skipped: Option<usize>,
+    pub skipped_invalid: Option<usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -383,14 +378,9 @@ impl DiagnosticInfo {
 }
 
 #[tauri::command]
-fn scan_directory(request: ScanRequest) -> std::result::Result<ScanSummary, String> {
-    inner_scan_directory(request).map_err(to_error)
-}
-
-#[tauri::command]
 async fn load_auth_directory(
     app: AppHandle,
-    request: ScanRequest,
+    request: AuthRegistryRequest,
 ) -> std::result::Result<InspectSummary, String> {
     inner_load_auth_directory(request, Some(&app))
         .await
@@ -415,7 +405,7 @@ async fn check_output_conflicts(
 ) -> std::result::Result<OutputConflictSummary, String> {
     tokio::task::spawn_blocking(move || inner_check_output_conflicts(&request))
         .await
-        .map_err(|error| format!("输出覆盖预检任务执行失败: {error}"))?
+        .map_err(|error| format!("输出路径检查任务执行失败: {error}"))?
         .map_err(to_error)
 }
 
@@ -489,39 +479,8 @@ fn emit_inspect_result_batch(app: Option<&AppHandle>, payload: InspectResultBatc
     }
 }
 
-fn inner_scan_directory(request: ScanRequest) -> Result<ScanSummary> {
-    let input = PathBuf::from(&request.input_path);
-    if !input.exists() {
-        return Err(anyhow!("目录不存在: {}", request.input_path));
-    }
-    let mut total_files = 0usize;
-    let mut json_files = Vec::new();
-    let mut by_directory = BTreeMap::new();
-    for entry in walk_path(&input, request.recursive)? {
-        if entry.is_file() {
-            total_files += 1;
-            if is_json_file(&entry) {
-                *by_directory.entry(parent_display(&entry)).or_insert(0usize) += 1;
-                json_files.push(entry);
-            }
-        }
-    }
-    let samples = json_files
-        .iter()
-        .take(20)
-        .map(|path| path.display().to_string())
-        .collect();
-    Ok(ScanSummary {
-        input_path: input.display().to_string(),
-        json_files: json_files.len(),
-        total_files,
-        samples,
-        by_directory,
-    })
-}
-
 async fn inner_load_auth_directory(
-    request: ScanRequest,
+    request: AuthRegistryRequest,
     app: Option<&AppHandle>,
 ) -> Result<InspectSummary> {
     let task_id = task_id_or_default(&request.task_id, "auth-registry");
@@ -865,6 +824,10 @@ fn inner_check_output_conflicts(request: &OutputConflictRequest) -> Result<Outpu
                 convert_output_candidates_for_count(request, accounts)?,
             )?;
             summary.accounts = Some(accounts);
+            summary.source_files = Some(prepared.source_files_len);
+            summary.source_contents = Some(request.json_contents.len());
+            summary.duplicates_skipped = Some(prepared.duplicates_skipped);
+            summary.skipped_invalid = Some(prepared.skipped_invalid);
             summary.estimated_parts = request
                 .chunk_size
                 .map(|size| effective_chunk_size(Some(size)))
@@ -876,9 +839,13 @@ fn inner_check_output_conflicts(request: &OutputConflictRequest) -> Result<Outpu
                 .reverse
                 .as_ref()
                 .ok_or_else(|| anyhow!("缺少 reverse 覆盖预检参数"))?;
-            let (candidates, accounts) = reverse_output_plan(request)?;
+            let (candidates, accounts, skipped_invalid) = reverse_output_plan(request)?;
             let mut summary = detect_output_conflicts("sub2api_to_cpa", candidates)?;
             summary.accounts = Some(accounts);
+            summary.source_files = Some(usize::from(request.input_path.is_some()));
+            summary.source_contents = Some(usize::from(request.json_content.is_some()));
+            summary.duplicates_skipped = Some(0);
+            summary.skipped_invalid = Some(skipped_invalid);
             summary.estimated_parts = normalized_reverse_batch_size(request.batch_size)
                 .map(|size| accounts.div_ceil(size));
             Ok(summary)
@@ -961,6 +928,10 @@ fn detect_output_conflicts(
         conflicts,
         accounts: None,
         estimated_parts: None,
+        source_files: None,
+        source_contents: None,
+        duplicates_skipped: None,
+        skipped_invalid: None,
     })
 }
 
@@ -1022,7 +993,9 @@ fn convert_output_candidates_for_count(
     Ok(candidates)
 }
 
-fn reverse_output_plan(request: &ReverseRequest) -> Result<(Vec<OutputPathCandidate>, usize)> {
+fn reverse_output_plan(
+    request: &ReverseRequest,
+) -> Result<(Vec<OutputPathCandidate>, usize, usize)> {
     let content = read_input_json(
         request.input_path.as_deref(),
         request.json_content.as_deref(),
@@ -1032,13 +1005,22 @@ fn reverse_output_plan(request: &ReverseRequest) -> Result<(Vec<OutputPathCandid
         .get("accounts")
         .and_then(Value::as_array)
         .ok_or_else(|| anyhow!("sub2api JSON 缺少 accounts 数组"))?;
+    let skipped_invalid = accounts
+        .iter()
+        .filter(|account| {
+            let credentials = account.get("credentials").unwrap_or(&Value::Null);
+            str_field(credentials, "email")
+                .or_else(|| str_field(account, "name"))
+                .is_none_or(|email| email.is_empty())
+        })
+        .count();
     let Some(output_dir) = request
         .output_dir
         .as_ref()
         .filter(|value| !value.trim().is_empty())
         .map(PathBuf::from)
     else {
-        return Ok((Vec::new(), accounts.len()));
+        return Ok((Vec::new(), accounts.len(), skipped_invalid));
     };
     Ok((
         reverse_output_candidates_for_accounts(
@@ -1047,6 +1029,7 @@ fn reverse_output_plan(request: &ReverseRequest) -> Result<(Vec<OutputPathCandid
             normalized_reverse_batch_size(request.batch_size),
         ),
         accounts.len(),
+        skipped_invalid,
     ))
 }
 
@@ -3192,12 +3175,6 @@ fn is_json_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn parent_display(path: &Path) -> String {
-    path.parent()
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|| ".".into())
-}
-
 fn path_label(path: &Path) -> String {
     path.file_name()
         .and_then(|name| name.to_str())
@@ -3574,7 +3551,7 @@ mod tests {
         .unwrap();
 
         let summary = inner_load_auth_directory(
-            ScanRequest {
+            AuthRegistryRequest {
                 input_path: root.display().to_string(),
                 recursive: false,
                 task_id: None,
@@ -3914,6 +3891,10 @@ mod tests {
         assert_eq!(conflict_summary.checked_paths, 1);
         assert_eq!(conflict_summary.accounts, Some(1));
         assert_eq!(conflict_summary.estimated_parts, None);
+        assert_eq!(conflict_summary.source_files, Some(1));
+        assert_eq!(conflict_summary.source_contents, Some(0));
+        assert_eq!(conflict_summary.duplicates_skipped, Some(0));
+        assert_eq!(conflict_summary.skipped_invalid, Some(0));
         assert_eq!(conflict_summary.conflicts.len(), 1);
         assert!(conflict_summary.conflicts[0].exists);
 
@@ -3995,7 +3976,8 @@ mod tests {
         let input = json!({
             "accounts": [
                 {"name": "same@example.com", "credentials": {"email": "same@example.com"}},
-                {"name": "same@example.com", "credentials": {"email": "same@example.com"}}
+                {"name": "same@example.com", "credentials": {"email": "same@example.com"}},
+                {"credentials": {"access_token": "missing-email"}}
             ]
         })
         .to_string();
@@ -4016,8 +3998,12 @@ mod tests {
         .unwrap();
 
         assert_eq!(conflict_summary.checked_paths, 2);
-        assert_eq!(conflict_summary.accounts, Some(2));
+        assert_eq!(conflict_summary.accounts, Some(3));
         assert_eq!(conflict_summary.estimated_parts, None);
+        assert_eq!(conflict_summary.source_files, Some(0));
+        assert_eq!(conflict_summary.source_contents, Some(1));
+        assert_eq!(conflict_summary.duplicates_skipped, Some(0));
+        assert_eq!(conflict_summary.skipped_invalid, Some(1));
         assert_eq!(conflict_summary.conflicts.len(), 1);
         assert!(conflict_summary.conflicts[0].duplicate_in_batch);
         assert!(!conflict_summary.conflicts[0].exists);
@@ -4542,7 +4528,6 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
-            scan_directory,
             load_auth_directory,
             move_auth_files_to_trash,
             convert_to_sub2api,

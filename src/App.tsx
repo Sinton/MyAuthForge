@@ -5,7 +5,6 @@ import { AppRuntimeProvider, useAppRuntime } from "./app/runtime";
 import { LogPanel, RecommendedWorkflow } from "./components/ui";
 import { ConvertPanel } from "./features/convert/ConvertPanel";
 import { InspectPage } from "./features/inspect/InspectPage";
-import { ScanPanel } from "./features/scan/ScanPanel";
 import { SplitPanel } from "./features/split/SplitPanel";
 
 export function App() {
@@ -33,7 +32,6 @@ function AppShell() {
     dismissWorkflow,
     sourceLabel,
     sourceKindText,
-    sourceSummaryText,
   } = useAppRuntime();
 
   return (
@@ -65,7 +63,6 @@ function AppShell() {
             <span>当前来源</span>
             <strong>{sourceLabel}</strong>
             <small>{sourceKindText}</small>
-            {sourceSummaryText && <em>{sourceSummaryText}</em>}
           </section>
 
           <section className="client-runtime-card">
@@ -107,7 +104,6 @@ function AppShell() {
             {tab === "convert" && (
               <ConvertPanel busy={busy} runTask={runTask} appendLog={appendLog} sharedSource={sharedSource} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />
             )}
-            {tab === "scan" && <ScanPanel busy={busy} runTask={runTask} sharedSource={sharedSource} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />}
             {tab === "split" && <SplitPanel busy={busy} runTask={runTask} sharedSource={sharedSource} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />}
           </section>
 

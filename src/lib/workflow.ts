@@ -1,4 +1,4 @@
-import type { DetectedJsonKind, ScanWorkflowSummary, SharedSourceState, SourceKind, TabId, WorkflowAction } from "../types";
+import type { DetectedJsonKind, SharedSourceState, SourceKind, TabId, WorkflowAction } from "../types";
 
 export function sourceKindFromPath(path: string): SourceKind {
   const value = path.trim();
@@ -29,26 +29,17 @@ export function detectJsonKindFromContent(content: string): DetectedJsonKind {
   return "unknown";
 }
 
-export function detectJsonKindFromScan(summary: ScanWorkflowSummary): DetectedJsonKind {
-  if (summary.samples.some((path) => detectJsonKindFromPath(path) === "sub2api")) return "sub2api";
-  if (summary.samples.some((path) => detectJsonKindFromPath(path) === "cpa-token")) return "cpa-token";
-  if (summary.json_files > 0) return "cpa-token";
-  return "unknown";
-}
-
 export function createSharedSource(params: {
   sourcePath: string;
   origin: TabId | "app";
   sourceKind?: SourceKind;
   detectedKind?: DetectedJsonKind;
-  sourceSummary?: SharedSourceState["sourceSummary"];
 }): SharedSourceState {
   const sourceKind = params.sourceKind ?? sourceKindFromPath(params.sourcePath);
   return {
     sourcePath: params.sourcePath,
     sourceKind,
     detectedKind: params.detectedKind ?? detectJsonKindFromPath(params.sourcePath),
-    sourceSummary: params.sourceSummary,
     origin: params.origin,
     updatedAtMs: Date.now(),
   };
@@ -69,10 +60,6 @@ export function recommendedConvertMode(kind: DetectedJsonKind): "toSub2api" | "t
   if (kind === "sub2api") return "toCpa";
   if (kind === "cpa-token") return "toSub2api";
   return null;
-}
-
-export function bestSub2apiSample(samples: string[]) {
-  return samples.find((path) => detectJsonKindFromPath(path) === "sub2api") ?? "";
 }
 
 export function buildWorkflowActions(actions: WorkflowAction[]) {

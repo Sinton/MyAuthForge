@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ConvertPanel, ReverseProgressPanel, validateReverseBatchSize } from "./ConvertPanel";
 import { ConvertOutputSettings } from "./ConvertOutputSettings";
+import { ConvertSourceSummary } from "./ConvertSourceSummary";
 
 describe("ConvertPanel", () => {
   it("renders the three-step conversion workbench", () => {
@@ -58,6 +59,33 @@ describe("ConvertPanel", () => {
     expect(reverseHtml).toContain("单账号文件");
     expect(reverseHtml).toContain("批次目录");
     expect(reverseHtml).not.toContain("单个 JSON 文件");
+  });
+
+  it("renders account-level source validation instead of directory statistics", () => {
+    const html = renderToStaticMarkup(
+      <ConvertSourceSummary
+        mode="toSub2api"
+        loading={false}
+        error=""
+        summary={{
+          task: "convert_to_sub2api",
+          checked_paths: 0,
+          conflicts: [],
+          accounts: 98,
+          source_files: 105,
+          source_contents: 0,
+          duplicates_skipped: 2,
+          skipped_invalid: 5,
+        }}
+      />,
+    );
+
+    expect(html).toContain("来源已解析");
+    expect(html).toContain("可转换账号");
+    expect(html).toContain(">98<");
+    expect(html).toContain("无效跳过");
+    expect(html).toContain("重复跳过");
+    expect(html).not.toContain("目录分布");
   });
 
   it("renders reverse export progress and validates batch size", () => {
