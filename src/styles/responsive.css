@@ -134,6 +134,21 @@
     align-items: flex-start;
   }
 
+  .output-mode-grid,
+  .output-mode-config,
+  .large-output-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .output-mode-config > .field:only-child {
+    grid-column: auto;
+  }
+
+  .memory-json-output > header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
   .inspection-list-head {
     display: none;
   }

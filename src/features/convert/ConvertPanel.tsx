@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeftRight, Clipboard, FileJson, Play, RotateCcw, Save, Scissors, Wand2 } from "lucide-react";
+import { ArrowLeftRight, Clipboard, FileJson, Play, RotateCcw, Scissors, Wand2 } from "lucide-react";
 import { selectDirectory, selectJsonFile, selectJsonFiles, selectSaveJson } from "../../api/dialog";
 import { checkOutputConflicts, convertToSub2api, listenReverseProgress, sub2apiToCpa } from "../../api/tauri";
-import { Field, OverwriteConfirmDialog, PageIntro, Panel, ScenarioCard, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
-import { DEFAULT_EXPORT, MAX_CHUNK_SIZE } from "../../lib/constants";
+import { OverwriteConfirmDialog, PageIntro, Panel, ScenarioCard, TaskResultCard, TaskRunningBanner, WorkflowActionBar } from "../../components/ui";
+import { MAX_CHUNK_SIZE } from "../../lib/constants";
 import { createSharedSource, detectJsonKindFromContent, detectJsonKindFromPath, detectedKindLabel, recommendedConvertMode, sourceKindFromPath } from "../../lib/workflow";
 import type {
   AppendLog,
+  ConvertOutputPreferences,
   ConvertRequest,
   ConvertSummary,
-  NamedJsonContent,
+  ForwardOutputMode,
   OutputConflictSummary,
   ReverseRequest,
+  ReverseOutputMode,
   ReverseSummary,
   RunTask,
   SharedSourceSetter,
@@ -20,8 +22,11 @@ import type {
   TaskProgressEvent,
   WorkflowNavigate,
 } from "../../types";
+import { ConvertOutputSettings } from "./ConvertOutputSettings";
 import { ConvertSourcePicker } from "./ConvertSourcePicker";
 import type { ConvertMode, ConvertSourceItem, ConvertSourceKind, ConvertSourceMode } from "./ConvertSourcePicker";
+import { LargeOutputConfirmDialog } from "./LargeOutputConfirmDialog";
+import { MemoryJsonOutput } from "./MemoryJsonOutput";
 
 type ConvertPanelProps = {
   busy: boolean;
@@ -32,25 +37,35 @@ type ConvertPanelProps = {
   onNavigate: WorkflowNavigate;
 };
 
+type ExecutionTarget =
+  | { mode: "toSub2api"; outputMode: ForwardOutputMode }
+  | { mode: "toCpa"; outputMode: ReverseOutputMode };
+
+type LargeOutputPreflight = {
+  target: Extract<ExecutionTarget, { mode: "toSub2api" }>;
+  summary: OutputConflictSummary;
+};
+
+const OUTPUT_PREFERENCES_STORAGE_KEY = "sub2api-forge.convert.output-preferences";
+const MAX_PAGE_JSON_ACCOUNTS = 1000;
+const LARGE_SINGLE_FILE_THRESHOLD = 300;
+
 export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedSourceChange, onNavigate }: ConvertPanelProps) {
   const [mode, setMode] = useState<ConvertMode>("toSub2api");
   const [sourceMode, setSourceMode] = useState<ConvertSourceMode>("path");
-  const [advancedOutputOpen, setAdvancedOutputOpen] = useState(false);
   const [inputSources, setInputSources] = useState<ConvertSourceItem[]>([]);
-  const [outputPath, setOutputPath] = useState(`${DEFAULT_EXPORT}\\sub2api-account-cpa-all.json`);
-  const [outputDir, setOutputDir] = useState("..\\..\\sources\\exported_tokens");
+  const [outputPreferences, setOutputPreferences] = useState<ConvertOutputPreferences>(loadOutputPreferences);
   const [jsonContent, setJsonContent] = useState("");
   const [recursive, setRecursive] = useState(true);
-  const [autoSplit, setAutoSplit] = useState(false);
-  const [chunkSize, setChunkSize] = useState(MAX_CHUNK_SIZE);
-  const [groupReverseBatches, setGroupReverseBatches] = useState(true);
-  const [reverseBatchSize, setReverseBatchSize] = useState(MAX_CHUNK_SIZE);
   const [reverseProgress, setReverseProgress] = useState<TaskProgressEvent | null>(null);
   const [result, setResult] = useState<ConvertSummary | ReverseSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [sourceIssue, setSourceIssue] = useState("");
   const [overwriteSummary, setOverwriteSummary] = useState<OutputConflictSummary | null>(null);
-  const [pendingOverwriteMode, setPendingOverwriteMode] = useState<ConvertMode | null>(null);
+  const [pendingOverwriteTarget, setPendingOverwriteTarget] = useState<ExecutionTarget | null>(null);
+  const [largeOutputPreflight, setLargeOutputPreflight] = useState<LargeOutputPreflight | null>(null);
+
+  const { forwardMode, reverseMode, outputPath, outputDir, chunkSize, reverseBatchSize } = outputPreferences;
 
   const primarySourcePath = inputSources[0]?.path ?? "";
   const hasPath = inputSources.length > 0;
@@ -63,7 +78,12 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
     [jsonContent, primarySourcePath, sourceMode],
   );
   const recommendedMode = recommendedConvertMode(detectedKind);
-  const reverseBatchIssue = mode === "toCpa" && groupReverseBatches ? validateReverseBatchSize(reverseBatchSize) : "";
+  const reverseBatchIssue = mode === "toCpa" && reverseMode === "batched_directories" ? validateReverseBatchSize(reverseBatchSize) : "";
+  const outputIssue = validateOutputPreferences(mode, outputPreferences);
+
+  useEffect(() => {
+    saveOutputPreferences(outputPreferences);
+  }, [outputPreferences]);
 
   useEffect(() => {
     if (!sharedSource?.sourcePath) return;
@@ -78,7 +98,13 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
     setResult(null);
     setErrorMessage("");
     setOverwriteSummary(null);
-    setPendingOverwriteMode(null);
+    setPendingOverwriteTarget(null);
+    setLargeOutputPreflight(null);
+  };
+
+  const updateOutputPreferences = (patch: Partial<ConvertOutputPreferences>) => {
+    setOutputPreferences((current) => ({ ...current, ...patch }));
+    resetSourceOutcome();
   };
 
   const switchConvertMode = (nextMode: ConvertMode) => {
@@ -167,39 +193,41 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
 
   const pickOutput = async () => {
     if (mode === "toSub2api") {
-      const selected = await selectSaveJson(outputPath);
-      if (selected) setOutputPath(selected);
+      if (forwardMode === "text") return;
+      const selected = await selectSaveJson(outputPath || "sub2api-output.json");
+      if (selected) updateOutputPreferences({ outputPath: selected });
       return;
     }
 
+    if (reverseMode === "text") return;
     const selected = await selectDirectory();
-    if (selected) setOutputDir(selected);
+    if (selected) updateOutputPreferences({ outputDir: selected });
   };
 
-  const buildConvertRequest = (overwriteExisting = false): ConvertRequest => ({
+  const buildConvertRequest = (outputMode: ForwardOutputMode, overwriteExisting = false): ConvertRequest => ({
     input_paths: sourceMode === "path" ? inputSources.map((source) => source.path) : [],
     json_contents: sourceMode === "inline" ? [{ name: "inline.json", content: jsonContent }] : [],
     recursive,
-    output_path: outputPath.trim() || null,
-    chunk_size: autoSplit && chunkSize > 0 ? chunkSize : null,
-    output_prefix: autoSplit && outputPath.trim() ? outputPath.replace(/\.json$/i, "") : null,
+    output_path: outputMode === "single_file" ? outputPath.trim() || null : null,
+    chunk_size: outputMode === "chunked_files" ? chunkSize : null,
+    output_prefix: outputMode === "chunked_files" && outputPath.trim() ? outputPath.replace(/\.json$/i, "") : null,
     overwrite_existing: overwriteExisting,
   });
 
-  const buildReverseRequest = (overwriteExisting = false, taskId?: string): ReverseRequest => ({
+  const buildReverseRequest = (outputMode: ReverseOutputMode, overwriteExisting = false, taskId?: string): ReverseRequest => ({
     input_path: sourceMode === "path" ? primarySourcePath : null,
     json_content: sourceMode === "inline" ? jsonContent : null,
-    output_dir: outputDir.trim() || null,
-    batch_size: groupReverseBatches ? reverseBatchSize : null,
+    output_dir: outputMode === "text" ? null : outputDir.trim() || null,
+    batch_size: outputMode === "batched_directories" ? reverseBatchSize : null,
     task_id: taskId ?? null,
     overwrite_existing: overwriteExisting,
   });
 
-  const runConvertMode = async (targetMode: ConvertMode, overwriteExisting = false) => {
+  const runConvertTarget = async (target: ExecutionTarget, overwriteExisting = false) => {
     setErrorMessage("");
     try {
-      if (targetMode === "toSub2api") {
-        const summary = await runTask("CPA/Token → Sub2API", () => convertToSub2api(buildConvertRequest(overwriteExisting)), "convert");
+      if (target.mode === "toSub2api") {
+        const summary = await runTask("CPA/Token → Sub2API", () => convertToSub2api(buildConvertRequest(target.outputMode, overwriteExisting)), "convert");
         if (summary) {
           setResult(summary);
           appendLog("转换摘要已生成", "success", convertLogDetail(summary), "convert");
@@ -214,7 +242,7 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
         unlisten = await listenReverseProgress((progress) => {
           if (progress.task_id === taskId) setReverseProgress(progress);
         });
-        const summary = await runTask("Sub2API → CPA/Token", () => sub2apiToCpa(buildReverseRequest(overwriteExisting, taskId)), "convert");
+        const summary = await runTask("Sub2API → CPA/Token", () => sub2apiToCpa(buildReverseRequest(target.outputMode, overwriteExisting, taskId)), "convert");
         if (summary) {
           setResult(summary);
           appendLog("反导出已生成单账号 token JSON，refresh/access/id token 会被保留。", "info", convertLogDetail(summary), "convert");
@@ -228,6 +256,45 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
     }
   };
 
+  const continueAfterPreflight = async (target: ExecutionTarget, summary: OutputConflictSummary) => {
+    if (summary.conflicts.length > 0) {
+      setPendingOverwriteTarget(target);
+      setOverwriteSummary(summary);
+      return;
+    }
+    await runConvertTarget(target, false);
+  };
+
+  const preflightExecution = async (target: ExecutionTarget, skipLargeConfirm = false) => {
+    try {
+      const summary = await runTask(
+        "输出预检",
+        () =>
+          checkOutputConflicts(
+            target.mode === "toSub2api"
+              ? { task: "convert_to_sub2api", convert: buildConvertRequest(target.outputMode, false) }
+              : { task: "sub2api_to_cpa", reverse: buildReverseRequest(target.outputMode, false) },
+          ),
+        "convert",
+      );
+      if (!summary) return;
+      const accounts = summary.accounts ?? 0;
+      if (target.outputMode === "text" && accounts > MAX_PAGE_JSON_ACCOUNTS) {
+        const message = `检测到 ${accounts} 个账号，页面 JSON 最多支持 ${MAX_PAGE_JSON_ACCOUNTS} 个，请改用文件输出。`;
+        setErrorMessage(message);
+        appendLog(message, "warning", { accounts, output_mode: target.outputMode }, "convert");
+        return;
+      }
+      if (target.mode === "toSub2api" && target.outputMode === "single_file" && accounts > LARGE_SINGLE_FILE_THRESHOLD && !skipLargeConfirm) {
+        setLargeOutputPreflight({ target, summary });
+        return;
+      }
+      await continueAfterPreflight(target, summary);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const prepareExecute = async () => {
     if (busy) return;
     if (!sourceReady) {
@@ -235,40 +302,39 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
       return;
     }
 
+    if (outputIssue) {
+      appendLog(outputIssue, "warning", { mode, forward_mode: forwardMode, reverse_mode: reverseMode }, "convert");
+      return;
+    }
+
     setErrorMessage("");
-    const targetMode = mode;
-    if (targetMode === "toCpa" && reverseBatchIssue) {
+    if (mode === "toCpa" && reverseBatchIssue) {
       appendLog(reverseBatchIssue, "warning", { batch_size: reverseBatchSize }, "convert");
       return;
     }
-    try {
-      const summary = await runTask(
-        "输出覆盖预检",
-        () =>
-          checkOutputConflicts(
-            targetMode === "toSub2api"
-              ? { task: "convert_to_sub2api", convert: buildConvertRequest(false) }
-              : { task: "sub2api_to_cpa", reverse: buildReverseRequest(false) },
-          ),
-        "convert",
-      );
-      if (summary?.conflicts.length) {
-        setPendingOverwriteMode(targetMode);
-        setOverwriteSummary(summary);
-        return;
-      }
-      await runConvertMode(targetMode, false);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
-    }
+    const target: ExecutionTarget = mode === "toSub2api" ? { mode, outputMode: forwardMode } : { mode, outputMode: reverseMode };
+    await preflightExecution(target);
   };
 
   const confirmOverwrite = async () => {
-    const targetMode = pendingOverwriteMode;
+    const target = pendingOverwriteTarget;
     setOverwriteSummary(null);
-    setPendingOverwriteMode(null);
-    if (!targetMode) return;
-    await runConvertMode(targetMode, true);
+    setPendingOverwriteTarget(null);
+    if (!target) return;
+    await runConvertTarget(target, true);
+  };
+
+  const continueLargeSingleFile = async () => {
+    const pending = largeOutputPreflight;
+    setLargeOutputPreflight(null);
+    if (!pending) return;
+    await continueAfterPreflight(pending.target, pending.summary);
+  };
+
+  const switchLargeOutputToChunks = async () => {
+    setLargeOutputPreflight(null);
+    updateOutputPreferences({ forwardMode: "chunked_files" });
+    await preflightExecution({ mode: "toSub2api", outputMode: "chunked_files" }, true);
   };
 
   return (
@@ -348,70 +414,32 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
         </section>
 
         <section className="task-step-card">
-          <StepHead index={2} title="输出设置" description="输出路径用于写入磁盘；留空则只在结果中生成可复制 JSON。" />
-          <div className="grid">
-            <Field
-              label={mode === "toSub2api" ? "输出文件路径" : "输出目录"}
-              value={mode === "toSub2api" ? outputPath : outputDir}
-              onChange={mode === "toSub2api" ? setOutputPath : setOutputDir}
-              onBrowse={pickOutput}
-              disabled={busy}
-              browseControl={
-                <button type="button" className="secondary browse" onClick={pickOutput} disabled={busy}>
-                  <Save size={16} />
-                  选择
-                </button>
-              }
-              description={mode === "toSub2api" ? "生成一个 Sub2API JSON 主文件；为空则不写入磁盘。" : "每个账号生成一个认证 JSON；大批量反导出必须选择输出目录。"}
-            />
-          </div>
-
-          {mode === "toCpa" && (
-            <ReverseBatchSettings
-              enabled={groupReverseBatches}
-              batchSize={reverseBatchSize}
-              busy={busy}
-              issue={reverseBatchIssue}
-              onEnabledChange={setGroupReverseBatches}
-              onBatchSizeChange={setReverseBatchSize}
-            />
-          )}
-
-          {mode === "toSub2api" && (
-            <details className="advanced-panel" open={advancedOutputOpen} onToggle={(event) => setAdvancedOutputOpen(event.currentTarget.open)}>
-              <summary>高级输出：自动分片</summary>
-              <div className="advanced-panel-body">
-                <div className="options">
-                  <label>
-                    <input type="checkbox" checked={autoSplit} onChange={(event) => setAutoSplit(event.target.checked)} disabled={busy} />
-                    自动生成分片文件
-                  </label>
-                  <span className="muted-option">开启后会按每片账号数生成 part 文件；关闭时只生成主文件。</span>
-                </div>
-                {autoSplit && (
-                  <label className="field small">
-                    <span>每片账号数</span>
-                    <input
-                      type="number"
-                      value={chunkSize}
-                      min={1}
-                      max={MAX_CHUNK_SIZE}
-                      onChange={(event) => setChunkSize(Number(event.target.value))}
-                      disabled={busy}
-                    />
-                    <small className="field-description">范围 1-{MAX_CHUNK_SIZE}；需要复杂分片时可在“Sub2API 分片”页继续处理。</small>
-                  </label>
-                )}
-              </div>
-            </details>
-          )}
+          <StepHead index={2} title="选择输出方式" description="页面 JSON、单文件、分片或批次目录由你明确选择，不再通过空路径切换。" />
+          <ConvertOutputSettings
+            mode={mode}
+            forwardMode={forwardMode}
+            reverseMode={reverseMode}
+            outputPath={outputPath}
+            outputDir={outputDir}
+            chunkSize={chunkSize}
+            reverseBatchSize={reverseBatchSize}
+            busy={busy}
+            issue={outputIssue}
+            onForwardModeChange={(value) => updateOutputPreferences({ forwardMode: value })}
+            onReverseModeChange={(value) => updateOutputPreferences({ reverseMode: value })}
+            onOutputPathChange={(value) => updateOutputPreferences({ outputPath: value })}
+            onOutputDirChange={(value) => updateOutputPreferences({ outputDir: value })}
+            onChunkSizeChange={(value) => updateOutputPreferences({ chunkSize: value })}
+            onReverseBatchSizeChange={(value) => updateOutputPreferences({ reverseBatchSize: value })}
+            onPickOutput={pickOutput}
+          />
         </section>
 
         <section className="task-step-card">
           <StepHead index={3} title="执行转换" description="转换完成后只展示可读摘要；原始结果默认折叠，需要时再展开。" />
           <div className="task-action-row">
-            <span className="task-hint">{sourceReady ? "来源已就绪，可以开始转换。" : "请先提供本次转换来源。"}</span>
-            <button className="primary" onClick={prepareExecute} disabled={!sourceReady || busy || Boolean(reverseBatchIssue)}>
+            <span className="task-hint">{!sourceReady ? "请先提供本次转换来源。" : outputIssue ? outputIssue : "来源和输出方式已就绪，可以开始转换。"}</span>
+            <button className="primary" onClick={prepareExecute} disabled={!sourceReady || busy || Boolean(reverseBatchIssue) || Boolean(outputIssue)}>
               <Play size={18} />
               开始转换
             </button>
@@ -425,56 +453,24 @@ export function ConvertPanel({ busy, runTask, appendLog, sharedSource, onSharedS
         ) : (
           <ReverseResult summary={result} sourcePath={primarySourcePath} onSharedSourceChange={onSharedSourceChange} onNavigate={onNavigate} />
         ))}
-      <OverwriteConfirmDialog summary={overwriteSummary} busy={busy} onCancel={() => setOverwriteSummary(null)} onConfirm={confirmOverwrite} />
+      <LargeOutputConfirmDialog
+        accounts={largeOutputPreflight?.summary.accounts ?? 0}
+        chunkSize={chunkSize}
+        busy={busy}
+        onCancel={() => setLargeOutputPreflight(null)}
+        onContinueSingle={continueLargeSingleFile}
+        onSwitchToChunks={switchLargeOutputToChunks}
+      />
+      <OverwriteConfirmDialog
+        summary={overwriteSummary}
+        busy={busy}
+        onCancel={() => {
+          setOverwriteSummary(null);
+          setPendingOverwriteTarget(null);
+        }}
+        onConfirm={confirmOverwrite}
+      />
     </Panel>
-  );
-}
-
-export function ReverseBatchSettings({
-  enabled,
-  batchSize,
-  busy,
-  issue,
-  onEnabledChange,
-  onBatchSizeChange,
-}: {
-  enabled: boolean;
-  batchSize: number;
-  busy: boolean;
-  issue: string;
-  onEnabledChange: (enabled: boolean) => void;
-  onBatchSizeChange: (size: number) => void;
-}) {
-  return (
-    <div className="reverse-batch-settings">
-      <div className="options">
-        <label>
-          <input type="checkbox" checked={enabled} onChange={(event) => onEnabledChange(event.target.checked)} disabled={busy} />
-          按批次目录分组
-        </label>
-        <span className="muted-option">CPA 仍保持一个账号一个 JSON，只按目录分组管理。</span>
-      </div>
-      {enabled && (
-        <label className="field small">
-          <span>每批账号数</span>
-          <input
-            type="number"
-            value={batchSize}
-            min={1}
-            max={5000}
-            onChange={(event) => onBatchSizeChange(Number(event.target.value))}
-            disabled={busy}
-          />
-          <small className="field-description">默认 300 个一批，输出为 batch-001、batch-002 等目录。</small>
-        </label>
-      )}
-      {issue && (
-        <div className="source-alert error">
-          <AlertTriangle size={16} />
-          {issue}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -527,7 +523,10 @@ function ConvertResult({
   onSharedSourceChange: SharedSourceSetter;
   onNavigate: WorkflowNavigate;
 }) {
-  const splitPath = summary.output_path ?? summary.part_files[0] ?? "";
+  const splitPath = summary.output_path ?? "";
+  const diskFiles = convertFiles(summary);
+  const memoryFiles = summary.json_text ? [{ name: "sub2api-output.json", content: summary.json_text }] : summary.part_texts;
+  const copyOutput = summary.output_path ?? summary.part_files[0] ?? summary.json_text ?? "";
   const outputSource = splitPath
     ? createSharedSource({ sourcePath: splitPath, origin: "convert", sourceKind: "file", detectedKind: "sub2api" })
     : null;
@@ -538,7 +537,7 @@ function ConvertResult({
       description="已按账号维度汇总转换结果，必要时可展开原始数据排查。"
       conclusion={{
         tone: summary.skipped_invalid || summary.issues.length ? "warning" : "success",
-        title: summary.output_path || summary.part_files.length ? `已生成 ${convertFiles(summary).length} 个输出项` : "已生成内存 JSON",
+        title: diskFiles.length ? `已生成 ${diskFiles.length} 个输出文件` : "已生成页面 JSON",
         description: summary.skipped_invalid || summary.issues.length ? "部分账号未能转换，请查看问题列表。" : "转换完成，可继续分片或复制输出路径。",
       }}
       metrics={[
@@ -548,21 +547,22 @@ function ConvertResult({
         { label: "重复跳过", value: summary.duplicates_skipped, tone: summary.duplicates_skipped ? "amber" : "muted" },
         { label: "无效跳过", value: summary.skipped_invalid, tone: summary.skipped_invalid ? "red" : "muted" },
       ]}
-      files={convertFiles(summary)}
+      files={diskFiles}
       issues={summary.issues.map((message) => ({ message, tone: "warning" }))}
-      raw={summary}
+      raw={convertDebugSummary(summary)}
     >
+      <MemoryJsonOutput files={memoryFiles} title="Sub2API 页面 JSON" />
       <WorkflowActionBar
         title="下一步动作"
         description="转换完成后可以继续处理输出，或回到来源预检。"
         actions={[
           {
             key: "copy-output",
-            label: summary.output_path ? "复制输出路径" : "复制内存 JSON",
-            description: summary.output_path ? "复制主输出文件路径" : "复制未写入磁盘的 JSON",
+            label: diskFiles.length ? "复制输出路径" : "复制页面 JSON",
+            description: diskFiles.length ? "复制第一个输出文件路径" : "复制未写入磁盘的 Sub2API JSON",
             icon: <Clipboard size={15} />,
-            disabled: !summary.output_path && !summary.json_text,
-            onSelect: () => copyText(summary.output_path ?? summary.json_text ?? ""),
+            disabled: !copyOutput,
+            onSelect: () => copyText(copyOutput),
           },
           {
             key: "split",
@@ -601,6 +601,7 @@ function ReverseResult({
   onSharedSourceChange: SharedSourceSetter;
   onNavigate: WorkflowNavigate;
 }) {
+  const diskFiles = reverseFiles(summary);
   const outputSource = summary.output_dir
     ? createSharedSource({ sourcePath: summary.output_dir, origin: "convert", sourceKind: "directory", detectedKind: "cpa-token" })
     : null;
@@ -608,7 +609,7 @@ function ReverseResult({
   return (
     <TaskResultCard
       title="CPA/Token 反导出结果"
-      description="每个账号生成一个 token JSON；启用批次分组后按 batch-001、batch-002 等目录写出。"
+      description="CPA 始终保持一个账号一份 JSON；页面模式可逐个查看，文件模式可按目录分组。"
       conclusion={{
         tone: summary.skipped ? "warning" : "success",
         title: summary.output_dir
@@ -624,10 +625,11 @@ function ReverseResult({
         { label: "跳过账号", value: summary.skipped, tone: summary.skipped ? "amber" : "muted" },
         { label: "内存文件", value: summary.files.length, tone: summary.files.length ? "blue" : "muted" },
       ]}
-      files={reverseFiles(summary)}
+      files={diskFiles}
       issues={summary.skipped ? [{ message: `${summary.skipped} 个账号缺少 email，已跳过。`, tone: "warning" }] : []}
-      raw={summary}
+      raw={reverseDebugSummary(summary)}
     >
+      <MemoryJsonOutput files={summary.output_dir ? [] : summary.files} title="CPA/Token 页面 JSON" />
       <WorkflowActionBar
         title="下一步动作"
         description="反导出后可以复制输出目录，或把目录继续用于互转/预检。"
@@ -669,9 +671,7 @@ function ReverseResult({
 function convertFiles(summary: ConvertSummary): TaskFileItem[] {
   const files: TaskFileItem[] = [];
   if (summary.output_path) files.push({ path: summary.output_path });
-  if (summary.json_text) files.push({ name: "sub2api-output.json", content: summary.json_text });
   files.push(...summary.part_files.map((path) => ({ path })));
-  files.push(...namedContentFiles(summary.part_texts));
   return files;
 }
 
@@ -679,11 +679,7 @@ function reverseFiles(summary: ReverseSummary): TaskFileItem[] {
   if (summary.output_dir && summary.written > 0) {
     return [{ name: "输出目录", path: summary.output_dir }];
   }
-  return namedContentFiles(summary.files);
-}
-
-function namedContentFiles(files: NamedJsonContent[]): TaskFileItem[] {
-  return files.map((file) => ({ name: file.name, content: file.content }));
+  return [];
 }
 
 function isConvertSummary(summary: ConvertSummary | ReverseSummary): summary is ConvertSummary {
@@ -712,6 +708,81 @@ function convertLogDetail(summary: ConvertSummary | ReverseSummary) {
     batches: summary.batches,
     memory_files: summary.files.length,
   };
+}
+
+function convertDebugSummary(summary: ConvertSummary) {
+  return {
+    ...summary,
+    json_text: summary.json_text ? `[页面 JSON，${summary.json_text.length} 个字符]` : null,
+    part_texts: summary.part_texts.map((file) => ({ name: file.name, content: `[${file.content.length} 个字符]` })),
+  };
+}
+
+function reverseDebugSummary(summary: ReverseSummary) {
+  return {
+    ...summary,
+    files: summary.files.map((file) => ({ name: file.name, content: `[${file.content.length} 个字符]` })),
+  };
+}
+
+function validateOutputPreferences(mode: ConvertMode, preferences: ConvertOutputPreferences) {
+  if (mode === "toSub2api") {
+    if (preferences.forwardMode === "text") return "";
+    if (!preferences.outputPath.trim()) return preferences.forwardMode === "single_file" ? "请选择 Sub2API 输出文件。" : "请选择分片文件保存位置。";
+    if (preferences.forwardMode === "chunked_files" && (!Number.isInteger(preferences.chunkSize) || preferences.chunkSize < 1 || preferences.chunkSize > MAX_CHUNK_SIZE)) {
+      return `每片账号数必须是 1-${MAX_CHUNK_SIZE} 的整数。`;
+    }
+    return "";
+  }
+
+  if (preferences.reverseMode === "text") return "";
+  if (!preferences.outputDir.trim()) return "请选择 CPA/Token 输出目录。";
+  return preferences.reverseMode === "batched_directories" ? validateReverseBatchSize(preferences.reverseBatchSize) : "";
+}
+
+function loadOutputPreferences(): ConvertOutputPreferences {
+  const defaults: ConvertOutputPreferences = {
+    forwardMode: "text",
+    reverseMode: "text",
+    outputPath: "",
+    outputDir: "",
+    chunkSize: MAX_CHUNK_SIZE,
+    reverseBatchSize: MAX_CHUNK_SIZE,
+  };
+  if (typeof window === "undefined" || !window.localStorage) return defaults;
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(OUTPUT_PREFERENCES_STORAGE_KEY) ?? "null") as Partial<ConvertOutputPreferences> | null;
+    if (!stored) return defaults;
+    return {
+      forwardMode: isForwardOutputMode(stored.forwardMode) ? stored.forwardMode : defaults.forwardMode,
+      reverseMode: isReverseOutputMode(stored.reverseMode) ? stored.reverseMode : defaults.reverseMode,
+      outputPath: typeof stored.outputPath === "string" ? stored.outputPath : "",
+      outputDir: typeof stored.outputDir === "string" ? stored.outputDir : "",
+      chunkSize: validInteger(stored.chunkSize, 1, MAX_CHUNK_SIZE) ? stored.chunkSize : defaults.chunkSize,
+      reverseBatchSize: validInteger(stored.reverseBatchSize, 1, 5000) ? stored.reverseBatchSize : defaults.reverseBatchSize,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveOutputPreferences(preferences: ConvertOutputPreferences) {
+  if (typeof window === "undefined" || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(OUTPUT_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+  } catch {}
+}
+
+function isForwardOutputMode(value: unknown): value is ForwardOutputMode {
+  return value === "text" || value === "single_file" || value === "chunked_files";
+}
+
+function isReverseOutputMode(value: unknown): value is ReverseOutputMode {
+  return value === "text" || value === "per_account_files" || value === "batched_directories";
+}
+
+function validInteger(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
 function convertSourceItem(path: string, kind?: SharedSourceState["sourceKind"]): ConvertSourceItem {

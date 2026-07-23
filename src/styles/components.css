@@ -2800,3 +2800,250 @@ textarea,
 .convert-source-issue {
   margin: 0;
 }
+
+.convert-output-settings {
+  display: grid;
+  gap: 10px;
+}
+
+.output-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.output-mode-card {
+  min-width: 0;
+  min-height: 74px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 9px;
+  border: 1px solid #dce2ea;
+  border-radius: 7px;
+  padding: 9px 10px;
+  color: #344054;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.output-mode-card > span {
+  width: 30px;
+  height: 30px;
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce2ea;
+  border-radius: 6px;
+  color: #667085;
+  background: #f4f6f8;
+}
+
+.output-mode-card strong {
+  align-self: end;
+  overflow: hidden;
+  color: #202733;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.output-mode-card small {
+  align-self: start;
+  overflow: hidden;
+  color: #667085;
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.output-mode-card:hover:not(:disabled) {
+  border-color: #c4ccd8;
+  background: #f8fafc;
+}
+
+.output-mode-card.selected {
+  border-color: rgba(23, 178, 106, 0.42);
+  background: #f6fbf8;
+  box-shadow: inset 3px 0 0 #17b26a;
+}
+
+.output-mode-card.selected > span {
+  color: #0f8f5f;
+  border-color: #b9e8cf;
+  background: #eefbf4;
+}
+
+.output-mode-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+.output-mode-notice,
+.output-mode-issue,
+.large-output-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #c9ddf8;
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: #1769aa;
+  background: #f1f7ff;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.output-mode-issue {
+  color: #a32328;
+  border-color: #f6c7ca;
+  background: #fff0f0;
+}
+
+.output-mode-config {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  align-items: end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #e1e6ed;
+  border-radius: 7px;
+  background: #f8fafc;
+}
+
+.output-mode-config > .field {
+  margin: 0;
+}
+
+.output-mode-config > .field:only-child {
+  grid-column: 1 / -1;
+}
+
+.output-count-field {
+  max-width: none;
+}
+
+.large-output-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.large-output-summary {
+  margin-top: 14px;
+  color: #8a5200;
+  border-color: #f5d38b;
+  background: #fff8e7;
+}
+
+.large-output-actions {
+  grid-template-columns: auto auto minmax(190px, 1fr);
+}
+
+.memory-json-output {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid #e1e6ed;
+  border-radius: 7px;
+  background: #fff;
+}
+
+.memory-json-output > header {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e6ebf1;
+  background: #f8fafc;
+}
+
+.memory-json-output > header > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.memory-json-output > header strong {
+  color: #202733;
+  font-size: 12px;
+}
+
+.memory-json-output > header small {
+  color: #667085;
+  font-size: 10px;
+}
+
+.memory-json-pagination {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.memory-json-pagination button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce2ea;
+  border-radius: 5px;
+  color: #344054;
+  background: #fff;
+  cursor: pointer;
+}
+
+.memory-json-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.memory-json-pagination span {
+  min-width: 44px;
+  color: #667085;
+  font-size: 10px;
+  text-align: center;
+}
+
+.memory-json-list {
+  display: grid;
+}
+
+.memory-json-item {
+  padding: 8px 10px;
+}
+
+.memory-json-item + .memory-json-item {
+  border-top: 1px solid #eef1f5;
+}
+
+.memory-json-item-head {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.memory-json-item-head > span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: #0f8f5f;
+  background: #eefbf4;
+}
+
+.memory-json-item-head strong {
+  overflow: hidden;
+  color: #344054;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-json-item .raw-result {
+  margin-top: 7px;
+}

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ConvertPanel, ReverseBatchSettings, ReverseProgressPanel, validateReverseBatchSize } from "./ConvertPanel";
+import { ConvertPanel, ReverseProgressPanel, validateReverseBatchSize } from "./ConvertPanel";
+import { ConvertOutputSettings } from "./ConvertOutputSettings";
 
 describe("ConvertPanel", () => {
   it("renders the three-step conversion workbench", () => {
@@ -10,28 +11,53 @@ describe("ConvertPanel", () => {
     expect(html).toContain("CPA/Token 合并为 Sub2API");
     expect(html).toContain("Sub2API 拆回 CPA/Token");
     expect(html).toContain("选择来源");
-    expect(html).toContain("输出设置");
+    expect(html).toContain("选择输出方式");
     expect(html).toContain("执行转换");
     expect(html).toContain("选择文件");
     expect(html).toContain("粘贴 JSON");
     expect(html).toContain("拖入 CPA/Token JSON 或认证目录");
     expect(html).not.toContain("高级输入");
     expect(html).toContain("递归扫描目录");
-    expect(html).toContain("高级输出：自动分片");
+    expect(html).toContain("页面 JSON");
+    expect(html).toContain("单个 JSON 文件");
+    expect(html).toContain("分片 JSON 文件");
+    expect(html).not.toContain("留空则");
+    expect(html).not.toContain("高级输出：自动分片");
     expect(html).not.toContain("0 表示不主动分片");
     expect(html).toContain("开始转换");
     expect(html).not.toContain("直接展示整段 JSON");
   });
 
-  it("renders CPA batch directory settings", () => {
-    const html = renderToStaticMarkup(
-      <ReverseBatchSettings enabled batchSize={300} busy={false} issue="" onEnabledChange={vi.fn()} onBatchSizeChange={vi.fn()} />,
+  it("renders only valid output modes for each conversion direction", () => {
+    const sharedProps = {
+      outputPath: "",
+      outputDir: "",
+      chunkSize: 300,
+      reverseBatchSize: 300,
+      busy: false,
+      onForwardModeChange: vi.fn(),
+      onReverseModeChange: vi.fn(),
+      onOutputPathChange: vi.fn(),
+      onOutputDirChange: vi.fn(),
+      onChunkSizeChange: vi.fn(),
+      onReverseBatchSizeChange: vi.fn(),
+      onPickOutput: vi.fn(),
+    };
+    const forwardHtml = renderToStaticMarkup(
+      <ConvertOutputSettings {...sharedProps} mode="toSub2api" forwardMode="text" reverseMode="text" />,
+    );
+    const reverseHtml = renderToStaticMarkup(
+      <ConvertOutputSettings {...sharedProps} mode="toCpa" forwardMode="text" reverseMode="text" />,
     );
 
-    expect(html).toContain("按批次目录分组");
-    expect(html).toContain("一个账号一个 JSON");
-    expect(html).toContain("batch-001");
-    expect(html).toContain('value="300"');
+    expect(forwardHtml).toContain("页面 JSON");
+    expect(forwardHtml).toContain("单个 JSON 文件");
+    expect(forwardHtml).toContain("分片 JSON 文件");
+    expect(forwardHtml).not.toContain("单账号文件");
+    expect(reverseHtml).toContain("页面 JSON");
+    expect(reverseHtml).toContain("单账号文件");
+    expect(reverseHtml).toContain("批次目录");
+    expect(reverseHtml).not.toContain("单个 JSON 文件");
   });
 
   it("renders reverse export progress and validates batch size", () => {

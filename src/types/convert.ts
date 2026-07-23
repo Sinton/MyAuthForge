@@ -1,5 +1,17 @@
 import type { NamedJsonContent } from "./common";
 
+export type ForwardOutputMode = "text" | "single_file" | "chunked_files";
+export type ReverseOutputMode = "text" | "per_account_files" | "batched_directories";
+
+export type ConvertOutputPreferences = {
+  forwardMode: ForwardOutputMode;
+  reverseMode: ReverseOutputMode;
+  outputPath: string;
+  outputDir: string;
+  chunkSize: number;
+  reverseBatchSize: number;
+};
+
 export type ConvertRequest = {
   input_paths: string[];
   json_contents: NamedJsonContent[];
@@ -104,4 +116,6 @@ export type OutputConflictSummary = {
   task: string;
   checked_paths: number;
   conflicts: OutputConflictItem[];
+  accounts?: number | null;
+  estimated_parts?: number | null;
 };

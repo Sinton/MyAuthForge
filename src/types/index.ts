@@ -2,12 +2,15 @@ export type { AppendLog, AppLogEntry, LogLevel, LogScope, RunTask } from "./app"
 export type { NamedJsonContent } from "./common";
 export type {
   ConvertRequest,
+  ConvertOutputPreferences,
   ConvertSummary,
+  ForwardOutputMode,
   OutputConflictItem,
   OutputConflictRequest,
   OutputConflictSummary,
   PreviewSub2apiRequest,
   ReverseRequest,
+  ReverseOutputMode,
   ReverseSummary,
   SplitRequest,
   SplitSummary,

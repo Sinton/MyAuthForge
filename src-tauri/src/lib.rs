@@ -27,6 +27,7 @@ const AUTH_REGISTRY_PARSE_CONCURRENCY: usize = 8;
 const DEFAULT_INSPECT_RESULT_BATCH_SIZE: usize = 1;
 const MAX_INSPECT_RESULT_BATCH_SIZE: usize = 100;
 const MAX_REVERSE_BATCH_SIZE: usize = 5000;
+const MAX_IN_MEMORY_CONVERT_ACCOUNTS: usize = 1000;
 const MAX_IN_MEMORY_REVERSE_FILES: usize = 1000;
 const AUTH_REGISTRY_PROGRESS_EVENT: &str = "auth-registry-progress";
 const INSPECT_PROGRESS_EVENT: &str = "inspect-progress";
@@ -81,7 +82,7 @@ pub struct ConvertSummary {
     pub part_texts: Vec<NamedJsonContent>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ReverseRequest {
     pub input_path: Option<String>,
     pub json_content: Option<String>,
@@ -160,6 +161,8 @@ pub struct OutputConflictSummary {
     pub task: String,
     pub checked_paths: usize,
     pub conflicts: Vec<OutputConflictItem>,
+    pub accounts: Option<usize>,
+    pub estimated_parts: Option<usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -850,24 +853,36 @@ fn build_convert_accounts(request: &ConvertRequest, now: DateTime<Utc>) -> Resul
 
 fn inner_check_output_conflicts(request: &OutputConflictRequest) -> Result<OutputConflictSummary> {
     match request.task.as_str() {
-        "convert_to_sub2api" | "convert" => detect_output_conflicts(
-            "convert_to_sub2api",
-            convert_output_candidates(
-                request
-                    .convert
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("缺少 convert 覆盖预检参数"))?,
-            )?,
-        ),
-        "sub2api_to_cpa" | "reverse" => detect_output_conflicts(
-            "sub2api_to_cpa",
-            reverse_output_candidates(
-                request
-                    .reverse
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("缺少 reverse 覆盖预检参数"))?,
-            )?,
-        ),
+        "convert_to_sub2api" | "convert" => {
+            let request = request
+                .convert
+                .as_ref()
+                .ok_or_else(|| anyhow!("缺少 convert 覆盖预检参数"))?;
+            let prepared = build_convert_accounts(request, Utc::now())?;
+            let accounts = prepared.accounts.len();
+            let mut summary = detect_output_conflicts(
+                "convert_to_sub2api",
+                convert_output_candidates_for_count(request, accounts)?,
+            )?;
+            summary.accounts = Some(accounts);
+            summary.estimated_parts = request
+                .chunk_size
+                .map(|size| effective_chunk_size(Some(size)))
+                .map(|size| accounts.div_ceil(size));
+            Ok(summary)
+        }
+        "sub2api_to_cpa" | "reverse" => {
+            let request = request
+                .reverse
+                .as_ref()
+                .ok_or_else(|| anyhow!("缺少 reverse 覆盖预检参数"))?;
+            let (candidates, accounts) = reverse_output_plan(request)?;
+            let mut summary = detect_output_conflicts("sub2api_to_cpa", candidates)?;
+            summary.accounts = Some(accounts);
+            summary.estimated_parts = normalized_reverse_batch_size(request.batch_size)
+                .map(|size| accounts.div_ceil(size));
+            Ok(summary)
+        }
         "split_sub2api" | "split" => detect_output_conflicts(
             "split_sub2api",
             split_output_candidates(
@@ -944,6 +959,8 @@ fn detect_output_conflicts(
         task: task.to_string(),
         checked_paths,
         conflicts,
+        accounts: None,
+        estimated_parts: None,
     })
 }
 
@@ -966,50 +983,46 @@ fn candidate(path: PathBuf, source: &str) -> OutputPathCandidate {
     }
 }
 
-fn convert_output_candidates(request: &ConvertRequest) -> Result<Vec<OutputPathCandidate>> {
-    let prepared = build_convert_accounts(request, Utc::now())?;
+fn convert_output_candidates_for_count(
+    request: &ConvertRequest,
+    accounts_len: usize,
+) -> Result<Vec<OutputPathCandidate>> {
     let mut candidates = Vec::new();
     let main_output = request
         .output_path
         .as_ref()
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from);
+    let split_requested = request.chunk_size.is_some();
 
-    if let Some(path) = &main_output {
-        candidates.push(candidate(path.clone(), "Sub2API 主输出文件"));
+    if !split_requested {
+        if let Some(path) = &main_output {
+            candidates.push(candidate(path.clone(), "Sub2API 主输出文件"));
+        }
+        return Ok(candidates);
     }
 
-    let effective_chunk_size = effective_chunk_size(request.chunk_size);
-    if !prepared.accounts.is_empty()
-        && (request.chunk_size.is_some() || prepared.accounts.len() > effective_chunk_size)
-    {
-        let prefix = request
-            .output_prefix
-            .as_ref()
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from)
-            .or_else(|| main_output.as_ref().map(|path| path.with_extension("")))
-            .unwrap_or_else(|| PathBuf::from("sub2api-output"));
+    let prefix = request
+        .output_prefix
+        .as_ref()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .or_else(|| main_output.as_ref().map(|path| path.with_extension("")))
+        .ok_or_else(|| anyhow!("分片输出需要选择输出文件位置"))?;
+    if accounts_len > 0 {
+        let effective_chunk_size = effective_chunk_size(request.chunk_size);
         candidates.extend(split_output_path_candidates(
             prefix,
-            prepared.accounts.len(),
+            accounts_len,
             effective_chunk_size,
-            "Sub2API 自动分片文件",
+            "Sub2API 分片文件",
         ));
     }
 
     Ok(candidates)
 }
 
-fn reverse_output_candidates(request: &ReverseRequest) -> Result<Vec<OutputPathCandidate>> {
-    let Some(output_dir) = request
-        .output_dir
-        .as_ref()
-        .filter(|value| !value.trim().is_empty())
-        .map(PathBuf::from)
-    else {
-        return Ok(Vec::new());
-    };
+fn reverse_output_plan(request: &ReverseRequest) -> Result<(Vec<OutputPathCandidate>, usize)> {
     let content = read_input_json(
         request.input_path.as_deref(),
         request.json_content.as_deref(),
@@ -1019,10 +1032,21 @@ fn reverse_output_candidates(request: &ReverseRequest) -> Result<Vec<OutputPathC
         .get("accounts")
         .and_then(Value::as_array)
         .ok_or_else(|| anyhow!("sub2api JSON 缺少 accounts 数组"))?;
-    Ok(reverse_output_candidates_for_accounts(
-        accounts,
-        &output_dir,
-        normalized_reverse_batch_size(request.batch_size),
+    let Some(output_dir) = request
+        .output_dir
+        .as_ref()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+    else {
+        return Ok((Vec::new(), accounts.len()));
+    };
+    Ok((
+        reverse_output_candidates_for_accounts(
+            accounts,
+            &output_dir,
+            normalized_reverse_batch_size(request.batch_size),
+        ),
+        accounts.len(),
     ))
 }
 
@@ -1135,13 +1159,25 @@ fn split_output_path_candidates(
 }
 
 fn inner_convert_to_sub2api(request: ConvertRequest) -> Result<ConvertSummary> {
-    ensure_no_output_conflicts(
-        "convert_to_sub2api",
-        convert_output_candidates(&request)?,
-        request.overwrite_existing,
-    )?;
     let now = Utc::now();
     let prepared = build_convert_accounts(&request, now)?;
+    let accounts_len = prepared.accounts.len();
+    ensure_no_output_conflicts(
+        "convert_to_sub2api",
+        convert_output_candidates_for_count(&request, accounts_len)?,
+        request.overwrite_existing,
+    )?;
+    let split_requested = request.chunk_size.is_some();
+    let writes_main_file = !split_requested
+        && request
+            .output_path
+            .as_ref()
+            .is_some_and(|path| !path.trim().is_empty());
+    if !split_requested && !writes_main_file && accounts_len > MAX_IN_MEMORY_CONVERT_ACCOUNTS {
+        return Err(anyhow!(
+            "检测到 {accounts_len} 个账号；页面 JSON 最多支持 {MAX_IN_MEMORY_CONVERT_ACCOUNTS} 个账号，请改用单个文件或分片文件输出"
+        ));
+    }
     let ConvertAccounts {
         source_files_len,
         accounts,
@@ -1155,26 +1191,13 @@ fn inner_convert_to_sub2api(request: ConvertRequest) -> Result<ConvertSummary> {
         "proxies": [],
         "accounts": accounts,
     });
-    let json_text = serde_json::to_string_pretty(&output)?;
     let mut output_path = None;
+    let mut json_text = None;
     let mut part_files = Vec::new();
     let mut part_texts = Vec::new();
 
-    if let Some(path) = request
-        .output_path
-        .as_ref()
-        .filter(|path| !path.trim().is_empty())
-    {
-        let path = PathBuf::from(path);
-        ensure_parent_dir(&path)?;
-        fs::write(&path, &json_text)?;
-        output_path = Some(path.display().to_string());
-    }
-
-    let effective_chunk_size = effective_chunk_size(request.chunk_size);
-    if !accounts.is_empty()
-        && (request.chunk_size.is_some() || accounts.len() > effective_chunk_size)
-    {
+    if split_requested {
+        let effective_chunk_size = effective_chunk_size(request.chunk_size);
         let prefix = request
             .output_prefix
             .as_ref()
@@ -1185,28 +1208,35 @@ fn inner_convert_to_sub2api(request: ConvertRequest) -> Result<ConvertSummary> {
                     .as_ref()
                     .map(|path| PathBuf::from(path).with_extension(""))
             })
-            .unwrap_or_else(|| PathBuf::from("sub2api-output"));
+            .ok_or_else(|| anyhow!("分片输出需要选择输出文件位置"))?;
         let split = split_output(&output, effective_chunk_size, Some(prefix))?;
         part_files = split.part_files;
         part_texts = split.part_texts;
+    } else {
+        let text = serde_json::to_string_pretty(&output)?;
+        if let Some(path) = request
+            .output_path
+            .as_ref()
+            .filter(|path| !path.trim().is_empty())
+        {
+            let path = PathBuf::from(path);
+            ensure_parent_dir(&path)?;
+            fs::write(&path, &text)?;
+            output_path = Some(path.display().to_string());
+        } else {
+            json_text = Some(text);
+        }
     }
 
     Ok(ConvertSummary {
         input_files: source_files_len,
         input_contents: request.json_contents.len(),
-        accounts: output["accounts"]
-            .as_array()
-            .map(|items| items.len())
-            .unwrap_or(0),
+        accounts: accounts_len,
         duplicates_skipped,
         skipped_invalid,
         issues,
         output_path,
-        json_text: if request.output_path.is_some() {
-            None
-        } else {
-            Some(json_text)
-        },
+        json_text,
         part_files,
         part_texts,
     })
@@ -3734,6 +3764,24 @@ mod tests {
         }
 
         let output_prefix = root.join("out").join("sub2api-large");
+        let preflight = inner_check_output_conflicts(&OutputConflictRequest {
+            task: "convert_to_sub2api".into(),
+            convert: Some(ConvertRequest {
+                input_paths: vec![root.display().to_string()],
+                json_contents: vec![],
+                recursive: false,
+                output_path: None,
+                chunk_size: Some(500),
+                output_prefix: Some(output_prefix.display().to_string()),
+                overwrite_existing: None,
+            }),
+            reverse: None,
+            split: None,
+        })
+        .unwrap();
+        assert_eq!(preflight.accounts, Some(610));
+        assert_eq!(preflight.estimated_parts, Some(3));
+
         let summary = inner_convert_to_sub2api(ConvertRequest {
             input_paths: vec![root.display().to_string()],
             json_contents: vec![],
@@ -3747,12 +3795,86 @@ mod tests {
 
         assert_eq!(summary.accounts, 610);
         assert_eq!(summary.part_files.len(), 3);
+        assert!(summary.output_path.is_none());
+        assert!(summary.json_text.is_none());
         for part in &summary.part_files {
             let data: Value = serde_json::from_str(&fs::read_to_string(part).unwrap()).unwrap();
             assert!(data["accounts"].as_array().unwrap().len() <= MAX_CHUNK_SIZE);
         }
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn convert_large_single_file_does_not_split_implicitly() {
+        let root = std::env::temp_dir().join(format!(
+            "sub2api-convert-single-large-test-{}",
+            std::process::id()
+        ));
+        let input_dir = root.join("input");
+        let output = root.join("single.json");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&input_dir).unwrap();
+        for index in 0..301 {
+            fs::write(
+                input_dir.join(format!("{index:04}.json")),
+                serde_json::to_string(&token_json(
+                    &format!("single{index}@example.com"),
+                    &format!("acct-single-{index}"),
+                ))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+
+        let summary = inner_convert_to_sub2api(ConvertRequest {
+            input_paths: vec![input_dir.display().to_string()],
+            json_contents: vec![],
+            recursive: false,
+            output_path: Some(output.display().to_string()),
+            chunk_size: None,
+            output_prefix: None,
+            overwrite_existing: None,
+        })
+        .unwrap();
+
+        assert_eq!(summary.accounts, 301);
+        assert_eq!(
+            summary.output_path.as_deref(),
+            Some(output.to_string_lossy().as_ref())
+        );
+        assert!(summary.part_files.is_empty());
+        assert!(summary.json_text.is_none());
+        assert!(output.exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn convert_page_json_rejects_more_than_memory_limit() {
+        let json_contents = (0..=MAX_IN_MEMORY_CONVERT_ACCOUNTS)
+            .map(|index| NamedJsonContent {
+                name: format!("memory-{index}.json"),
+                content: serde_json::to_string(&token_json(
+                    &format!("memory{index}@example.com"),
+                    &format!("acct-memory-{index}"),
+                ))
+                .unwrap(),
+            })
+            .collect();
+
+        let error = inner_convert_to_sub2api(ConvertRequest {
+            input_paths: vec![],
+            json_contents,
+            recursive: false,
+            output_path: None,
+            chunk_size: None,
+            output_prefix: None,
+            overwrite_existing: None,
+        })
+        .unwrap_err();
+
+        assert!(error.to_string().contains("页面 JSON 最多支持"));
     }
 
     #[test]
@@ -3790,6 +3912,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(conflict_summary.checked_paths, 1);
+        assert_eq!(conflict_summary.accounts, Some(1));
+        assert_eq!(conflict_summary.estimated_parts, None);
         assert_eq!(conflict_summary.conflicts.len(), 1);
         assert!(conflict_summary.conflicts[0].exists);
 
@@ -3892,6 +4016,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(conflict_summary.checked_paths, 2);
+        assert_eq!(conflict_summary.accounts, Some(2));
+        assert_eq!(conflict_summary.estimated_parts, None);
         assert_eq!(conflict_summary.conflicts.len(), 1);
         assert!(conflict_summary.conflicts[0].duplicate_in_batch);
         assert!(!conflict_summary.conflicts[0].exists);
@@ -3919,15 +4045,25 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        let summary = inner_sub2api_to_cpa(ReverseRequest {
+        let request = ReverseRequest {
             input_path: None,
             json_content: Some(json!({ "accounts": accounts }).to_string()),
             output_dir: Some(root.display().to_string()),
             batch_size: Some(2),
             task_id: None,
             overwrite_existing: None,
+        };
+        let preflight = inner_check_output_conflicts(&OutputConflictRequest {
+            task: "sub2api_to_cpa".into(),
+            convert: None,
+            reverse: Some(request.clone()),
+            split: None,
         })
         .unwrap();
+        assert_eq!(preflight.accounts, Some(5));
+        assert_eq!(preflight.estimated_parts, Some(3));
+
+        let summary = inner_sub2api_to_cpa(request).unwrap();
 
         assert_eq!(summary.accounts, 5);
         assert_eq!(summary.written, 5);
