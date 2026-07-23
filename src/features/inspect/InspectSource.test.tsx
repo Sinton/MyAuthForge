@@ -51,7 +51,8 @@ describe("inspect auth source selection", () => {
     const html = renderToStaticMarkup(<InspectConfig controller={controllerMock("C:\\auth\\person.json")} />);
 
     expect(html).toContain("认证来源路径");
-    expect(html).toContain("单个 JSON 文件无需递归扫描");
+    expect(html).toContain("单个 JSON 文件无需扫描子目录");
+    expect(html).toContain('role="switch"');
     expect(html).toContain("disabled");
   });
 });

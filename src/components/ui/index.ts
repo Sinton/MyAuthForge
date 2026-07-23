@@ -12,6 +12,7 @@ export { Panel } from "./Panel";
 export { RecommendedWorkflow } from "./RecommendedWorkflow";
 export { ResultCard } from "./ResultCard";
 export { ScenarioCard } from "./ScenarioCard";
+export { Switch } from "./Switch";
 export { TaskRunningBanner } from "./TaskRunningBanner";
 export { TaskResultCard, type TaskMetricItem } from "./TaskResultCard";
 export { WorkflowActionBar } from "./WorkflowActionBar";

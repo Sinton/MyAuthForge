@@ -1,5 +1,5 @@
 import { Settings2 } from "lucide-react";
-import { ConfigCell, Field } from "../../components/ui";
+import { ConfigCell, Field, Switch } from "../../components/ui";
 import { AuthSourceDropdown } from "./AuthSourceDropdown";
 import type { InspectController } from "./useInspectController";
 
@@ -59,18 +59,13 @@ export function InspectConfig({ controller }: InspectConfigProps) {
               />
             </label>
           </div>
-          <div className="options">
-            <label className={isFileSource ? "muted-option" : undefined}>
-              <input
-                type="checkbox"
-                checked={state.recursive}
-                disabled={isFileSource}
-                onChange={(event) => controller.setRecursive(event.target.checked)}
-              />{" "}
-              递归扫描目录
-            </label>
-            {isFileSource && <small className="field-description">单个 JSON 文件无需递归扫描。</small>}
-          </div>
+          <Switch
+            checked={state.recursive}
+            onChange={controller.setRecursive}
+            disabled={isFileSource}
+            label="包含子目录"
+            description={isFileSource ? "单个 JSON 文件无需扫描子目录。" : "开启后同时加载所选文件夹中的下级目录。"}
+          />
         </div>
       ) : (
         <div className="config-grid">

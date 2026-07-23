@@ -1,5 +1,5 @@
 import { AlertTriangle, FileJson, FolderOpen, Trash2, UploadCloud, X } from "lucide-react";
-import { FileDropZone } from "../../components/ui";
+import { FileDropZone, Switch } from "../../components/ui";
 
 export type ConvertMode = "toSub2api" | "toCpa";
 export type ConvertSourceMode = "path" | "inline";
@@ -121,13 +121,14 @@ export function ConvertSourcePicker({
           )}
 
           {isForward && (
-            <div className="options convert-recursive-option">
-              <label>
-                <input type="checkbox" checked={recursive} onChange={(event) => onRecursiveChange(event.target.checked)} disabled={busy} />
-                递归扫描目录
-              </label>
-              <span className="muted-option">只对选中的目录生效，单个 JSON 文件不受影响。</span>
-            </div>
+            <Switch
+              className="convert-recursive-option"
+              checked={recursive}
+              onChange={onRecursiveChange}
+              disabled={busy}
+              label="包含子目录"
+              description="开启后同时处理所选文件夹中的下级目录；单个 JSON 文件不受影响。"
+            />
           )}
         </>
       ) : (

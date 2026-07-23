@@ -18,7 +18,8 @@ describe("ConvertPanel", () => {
     expect(html).toContain("粘贴 JSON");
     expect(html).toContain("拖入 CPA/Token JSON 或认证目录");
     expect(html).not.toContain("高级输入");
-    expect(html).toContain("递归扫描目录");
+    expect(html).toContain("包含子目录");
+    expect(html).toContain('role="switch"');
     expect(html).toContain("页面 JSON");
     expect(html).toContain("单个 JSON 文件");
     expect(html).toContain("分片 JSON 文件");

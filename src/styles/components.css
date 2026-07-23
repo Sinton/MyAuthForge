@@ -589,24 +589,9 @@ textarea {
   padding: 10px 12px;
 }
 
-input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  flex: 0 0 auto;
-  padding: 0;
-  border-radius: 4px;
-  accent-color: #3f9cff;
-  cursor: pointer;
-}
-
 input:focus,
 textarea:focus {
   border-color: rgba(63, 156, 255, 0.65);
-  box-shadow: 0 0 0 3px rgba(63, 156, 255, 0.12);
-}
-
-input[type="checkbox"]:focus {
   box-shadow: 0 0 0 3px rgba(63, 156, 255, 0.12);
 }
 
@@ -627,33 +612,103 @@ textarea {
   min-width: 86px;
 }
 
-.options {
-  margin: 2px 0 14px;
-  color: #c7d1df;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.options .muted-option {
-  color: var(--muted);
-}
-
-.options input:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.options input[type="number"],
 .field.small input {
   max-width: 130px;
+}
+
+.switch-field {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  color: #344054;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.switch-control {
+  width: 36px;
+  height: 20px;
+  display: block;
+  padding: 2px;
+  border: 1px solid #c8d0dc;
+  border-radius: 999px;
+  background: #dfe4eb;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.switch-control > span {
+  width: 14px;
+  height: 14px;
+  display: block;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(31, 41, 55, 0.22);
+  transition: transform 140ms ease;
+}
+
+.switch-input:checked + .switch-control {
+  border-color: #0f8f5f;
+  background: #17b26a;
+}
+
+.switch-input:checked + .switch-control > span {
+  transform: translateX(16px);
+}
+
+.switch-input:focus-visible + .switch-control {
+  box-shadow: 0 0 0 3px rgba(23, 178, 106, 0.16);
+}
+
+.switch-field:hover:not(.disabled) .switch-control {
+  border-color: #98a2b3;
+}
+
+.switch-field:hover:not(.disabled) .switch-input:checked + .switch-control {
+  border-color: #087a50;
+  background: #0f8f5f;
+}
+
+.switch-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.switch-copy strong {
+  color: #344054;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 20px;
+}
+
+.switch-copy small {
+  color: #667085;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.switch-field.disabled {
+  cursor: not-allowed;
+  opacity: 0.56;
 }
 
 .metrics {
@@ -2042,14 +2097,6 @@ textarea:focus {
   box-shadow: 0 0 0 3px rgba(23, 178, 106, 0.1);
 }
 
-input[type="checkbox"]:focus {
-  box-shadow: 0 0 0 3px rgba(23, 178, 106, 0.1);
-}
-
-input[type="checkbox"] {
-  accent-color: #17b26a;
-}
-
 textarea,
 .result pre,
 .log-detail,
@@ -2399,25 +2446,6 @@ textarea,
 
 .split-tool-panel > .task-result-card + .split-task-sheet {
   margin-top: 12px;
-}
-
-.reverse-batch-settings {
-  display: grid;
-  gap: 10px;
-  margin-top: 4px;
-  padding: 11px 12px;
-  border: 1px solid #e1e6ed;
-  border-radius: 7px;
-  background: #f8fafc;
-}
-
-.reverse-batch-settings .options {
-  margin: 0;
-}
-
-.reverse-batch-settings .field {
-  max-width: 260px;
-  margin: 0;
 }
 
 .convert-progress-card {
