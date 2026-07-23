@@ -23,7 +23,6 @@ function AppShell() {
     busy,
     runTask,
     visibleLog,
-    latestLog,
     appendLog,
     sharedSource,
     setSharedSource,
@@ -108,10 +107,6 @@ function AppShell() {
           </section>
 
           <LogPanel log={visibleLog} scopeLabel={currentTab.label} />
-          <footer className="client-statusbar">
-            <span>{busy ? "正在执行任务，已锁定重复操作" : "本地工具模式"}</span>
-            <strong>{latestLog}</strong>
-          </footer>
         </section>
       </section>
     </main>

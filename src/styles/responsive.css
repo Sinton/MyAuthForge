@@ -80,12 +80,44 @@
     max-width: min(280px, calc(100vw - 48px));
   }
 
-  .log-panel-head,
   .log-row,
   .task-file-row,
   .task-action-row,
   .workflow-action-bar {
     grid-template-columns: 1fr;
+  }
+
+  .client-main > .log-drawer {
+    height: clamp(250px, 40vh, 360px);
+  }
+
+  .client-main > .log-drawer.collapsed {
+    height: 40px;
+  }
+
+  .client-main > .log-drawer.expanded {
+    grid-template-rows: 76px minmax(0, 1fr);
+  }
+
+  .log-drawer .log-panel-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 40px auto;
+    height: auto;
+    padding: 0 10px 8px;
+  }
+
+  .log-drawer.expanded .log-panel-head {
+    min-height: 76px;
+  }
+
+  .log-drawer .log-toolbar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+
+  .log-drawer .log-collapsed-preview {
+    display: none;
   }
 
   .log-toolbar {

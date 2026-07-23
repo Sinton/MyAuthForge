@@ -22,6 +22,7 @@ export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
   const [collapsed, setCollapsed] = useState(() => initialCollapsed ?? readStoredCollapsed());
   const counts = useMemo(() => countLogLevels(log), [log]);
   const visibleLog = filter === "all" ? log : log.filter((entry) => entry.level === filter);
+  const latestEntry = log[log.length - 1];
 
   const toggleCollapsed = () => {
     setCollapsed((value) => {
@@ -43,7 +44,7 @@ export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
   };
 
   return (
-    <section className="log-panel">
+    <section className={clsx("log-panel", "log-drawer", collapsed ? "collapsed" : "expanded")}>
       <div className="log-panel-head">
         <div className="log-title">
           <FileJson size={16} />
@@ -51,46 +52,63 @@ export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
             <strong>运行日志</strong>
             <span>{scopeLabel} · 本地诊断记录</span>
           </div>
+          <span className="log-count-badge">{log.length}</span>
         </div>
-        <div className="log-toolbar">
-          <div className="log-filter-group" role="tablist" aria-label="运行日志级别筛选">
-            {FILTERS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={filter === item}
-                className={clsx("log-filter-button", filter === item && "active")}
-                onClick={() => setFilter(item)}
-              >
-                {LOG_LEVEL_LABELS[item]}
-                <span>{counts[item]}</span>
+        {collapsed && (
+          <div className="log-collapsed-preview" title={latestEntry?.message ?? "暂无运行日志"}>
+            {latestEntry?.message ?? "暂无运行日志"}
+          </div>
+        )}
+        {!collapsed && (
+          <div className="log-toolbar">
+            <div className="log-filter-group" role="tablist" aria-label="运行日志级别筛选">
+              {FILTERS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === item}
+                  className={clsx("log-filter-button", filter === item && "active")}
+                  onClick={() => setFilter(item)}
+                >
+                  {LOG_LEVEL_LABELS[item]}
+                  <span>{counts[item]}</span>
+                </button>
+              ))}
+            </div>
+            <div className="log-toolbar-actions">
+              <button type="button" className="log-tool-button" onClick={copyLogs} disabled={log.length === 0}>
+                {copied ? <Check size={14} /> : <Clipboard size={14} />}
+                {copied ? "已复制" : "复制全部"}
               </button>
-            ))}
+            </div>
           </div>
-          <div className="log-toolbar-actions">
-            <button type="button" className="log-tool-button" onClick={copyLogs} disabled={log.length === 0}>
-              {copied ? <Check size={14} /> : <Clipboard size={14} />}
-              {copied ? "已复制" : "复制全部"}
-            </button>
-            <button type="button" className="log-tool-button" onClick={toggleCollapsed} disabled={log.length === 0}>
-              {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-              {collapsed ? "展开" : "折叠"}
-            </button>
-          </div>
-        </div>
+        )}
+        <button
+          type="button"
+          className="log-drawer-toggle"
+          onClick={toggleCollapsed}
+          disabled={log.length === 0}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "展开运行日志" : "收起运行日志"}
+        >
+          {collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          <span>{collapsed ? "展开" : "收起"}</span>
+        </button>
       </div>
 
-      {log.length === 0 ? (
-        <div className="log-empty">暂无运行日志，执行加载目录或开始巡检后会在这里显示诊断记录。</div>
-      ) : collapsed ? (
-        <div className="log-collapsed-bar">已折叠 {log.length} 条日志，展开后可按级别筛选和查看详情。</div>
-      ) : (
-        <div className="log-list">
-          {visibleLog.length > 0 ? (
-            visibleLog.map((entry) => <LogRow key={entry.id} entry={entry} />)
+      {!collapsed && (
+        <div className="log-drawer-body">
+          {log.length === 0 ? (
+            <div className="log-empty">暂无运行日志，执行加载目录或开始巡检后会在这里显示诊断记录。</div>
           ) : (
-            <div className="log-empty compact">当前筛选下暂无日志。</div>
+            <div className="log-list">
+              {visibleLog.length > 0 ? (
+                visibleLog.map((entry) => <LogRow key={entry.id} entry={entry} />)
+              ) : (
+                <div className="log-empty compact">当前筛选下暂无日志。</div>
+              )}
+            </div>
           )}
         </div>
       )}

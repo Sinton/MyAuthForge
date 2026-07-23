@@ -48,6 +48,9 @@ describe("LogPanel", () => {
     expect(html).toContain("<summary");
     expect(html).not.toContain("log-detail-panel\" open");
     expect(html).toContain("复制全部");
+    expect(html).toContain("log-drawer expanded");
+    expect(html).toContain("aria-label=\"收起运行日志\"");
+    expect(html).toContain("lucide-chevron-down");
   });
 
   it("falls back to raw detail for non JSON strings", () => {
@@ -67,7 +70,12 @@ describe("LogPanel", () => {
   it("renders collapsed state by default for populated logs", () => {
     const html = renderToStaticMarkup(<LogPanel scopeLabel="Codex 账号巡检" log={[logEntry()]} />);
 
-    expect(html).toContain("已折叠 1 条日志");
+    expect(html).toContain("log-drawer collapsed");
+    expect(html).toContain("log-collapsed-preview");
+    expect(html).toContain("账号诊断：person@example.com");
+    expect(html).toContain("aria-label=\"展开运行日志\"");
+    expect(html).toContain("lucide-chevron-up");
+    expect(html).not.toContain("运行日志级别筛选");
     expect(html).not.toContain("token_invalidated");
   });
 

@@ -14,7 +14,6 @@ type AppRuntimeValue = {
   runTask: RunTask;
   log: AppLogEntry[];
   visibleLog: AppLogEntry[];
-  latestLog: string;
   appendLog: AppendLog;
   sharedSource: SharedSourceState | null;
   setSharedSource: (source: SharedSourceState | null) => void;
@@ -32,11 +31,10 @@ export function AppRuntimeProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [showWorkflow, setShowWorkflow] = useState(readWorkflowVisible);
-  const [log, setLog] = useState<AppLogEntry[]>([createAppLogEntry("Sub2API Forge 就绪。", "success", undefined, "app")]);
+  const [log, setLog] = useState<AppLogEntry[]>([]);
   const [sharedSource, setSharedSource] = useState<SharedSourceState | null>(null);
   const currentTab = APP_TABS.find((item) => item.id === tab) ?? APP_TABS[0];
   const visibleLog = log.filter((item) => item.scope === tab || item.scope === "app");
-  const latestLog = visibleLog[0]?.message ?? "等待任务";
   const sourceLabel = sharedSource?.sourcePath ? compactPath(sharedSource.sourcePath) : "未选择来源";
   const sourceKindText = sourceKindLabel(sharedSource);
 
@@ -85,7 +83,6 @@ export function AppRuntimeProvider({ children }: { children: ReactNode }) {
         runTask,
         log,
         visibleLog,
-        latestLog,
         appendLog,
         sharedSource,
         setSharedSource,

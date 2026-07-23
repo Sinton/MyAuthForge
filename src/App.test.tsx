@@ -10,7 +10,9 @@ describe("App shell", () => {
     expect(html).toContain("client-shell");
     expect(html).toContain("client-nav");
     expect(html).toContain("client-workspace");
-    expect(html).toContain("client-statusbar");
+    expect(html).not.toContain("client-statusbar");
+    expect(html).not.toContain("本地工具模式");
+    expect(html).not.toContain("Sub2API Forge 就绪。");
     expect(html).toContain("推荐流程");
     expect(html).toContain("Codex 账号巡检");
     expect(html).toContain("CPA / Token 与 Sub2API 格式互转");
