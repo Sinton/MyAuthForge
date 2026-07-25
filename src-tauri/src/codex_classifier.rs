@@ -54,9 +54,9 @@ fn is_quota_response_text(lower_body_text: &str) -> bool {
 
 pub(crate) fn normalize_raw_response(body_json: &Value, body_text: &str) -> Option<String> {
     if body_json.is_object() || body_json.is_array() {
-        serde_json::to_string_pretty(body_json).ok()
+        serde_json::to_string_pretty(&redact_sensitive_json(body_json)).ok()
     } else if !body_text.trim().is_empty() {
-        Some(body_text.to_string())
+        Some(redact_bearer_tokens(body_text))
     } else {
         None
     }
@@ -67,6 +67,55 @@ pub(crate) fn normalize_raw_response(body_json: &Value, body_text: &str) -> Opti
             value
         }
     })
+}
+
+fn redact_sensitive_json(value: &Value) -> Value {
+    match value {
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(key, value)| {
+                    let normalized = key.to_ascii_lowercase().replace(['-', '_'], "");
+                    let value = if matches!(
+                        normalized.as_str(),
+                        "accesstoken"
+                            | "refreshtoken"
+                            | "idtoken"
+                            | "authorization"
+                            | "apikey"
+                            | "secret"
+                            | "clientsecret"
+                    ) {
+                        Value::String("[REDACTED]".into())
+                    } else {
+                        redact_sensitive_json(value)
+                    };
+                    (key.clone(), value)
+                })
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(redact_sensitive_json).collect()),
+        Value::String(value) => Value::String(redact_bearer_tokens(value)),
+        _ => value.clone(),
+    }
+}
+
+fn redact_bearer_tokens(value: &str) -> String {
+    let mut redact_next = false;
+    value
+        .split_whitespace()
+        .map(|part| {
+            if redact_next {
+                redact_next = false;
+                return "[REDACTED]";
+            }
+            if part.eq_ignore_ascii_case("bearer") {
+                redact_next = true;
+            }
+            part
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn classify_codex(
@@ -231,5 +280,31 @@ pub(crate) fn classify_codex(
         reason: "可用".into(),
         usage,
         diagnostic: DiagnosticInfo::default(),
+    }
+}
+
+#[cfg(test)]
+mod redaction_tests {
+    use super::normalize_raw_response;
+    use serde_json::json;
+
+    #[test]
+    fn raw_response_redacts_nested_credentials() {
+        let raw = normalize_raw_response(
+            &json!({
+                "error": {
+                    "access_token": "secret-access",
+                    "refresh-token": "secret-refresh",
+                    "message": "Bearer secret-bearer"
+                }
+            }),
+            "",
+        )
+        .unwrap();
+
+        assert!(!raw.contains("secret-access"));
+        assert!(!raw.contains("secret-refresh"));
+        assert!(!raw.contains("secret-bearer"));
+        assert!(raw.contains("[REDACTED]"));
     }
 }

@@ -12,6 +12,8 @@ export function OverwriteConfirmDialog({ summary, busy = false, onCancel, onConf
   if (!summary || summary.conflicts.length === 0) return null;
   const visibleItems = summary.conflicts.slice(0, 8);
   const hiddenCount = summary.conflicts.length - visibleItems.length;
+  const blockingCount = summary.conflicts.filter((item) => !item.overwritable).length;
+  const hasBlockingConflict = blockingCount > 0;
 
   return (
     <div className="confirm-overlay" role="presentation">
@@ -21,8 +23,12 @@ export function OverwriteConfirmDialog({ summary, busy = false, onCancel, onConf
             <ShieldAlert size={20} />
           </span>
           <div>
-            <h3 id="overwrite-confirm-title">检测到输出文件冲突</h3>
-            <p>继续执行会覆盖已有文件，或在本次任务中重复写入同一路径。</p>
+            <h3 id="overwrite-confirm-title">{hasBlockingConflict ? "检测到不可覆盖的输出冲突" : "检测到输出文件冲突"}</h3>
+            <p>
+              {hasBlockingConflict
+                ? `有 ${blockingCount} 个路径会在同一任务中被重复写入，继续执行会丢失账号数据。`
+                : "继续执行会覆盖已有文件，但不会合并或删除来源账号。"}
+            </p>
           </div>
         </div>
 
@@ -49,8 +55,8 @@ export function OverwriteConfirmDialog({ summary, busy = false, onCancel, onConf
           <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
             修改路径
           </button>
-          <button type="button" className="danger-button" onClick={onConfirm} disabled={busy}>
-            继续覆盖
+          <button type="button" className="danger-button" onClick={onConfirm} disabled={busy || hasBlockingConflict}>
+            {hasBlockingConflict ? "无法继续覆盖" : "继续覆盖"}
           </button>
         </div>
       </section>

@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { Check, ChevronDown, ChevronRight, ChevronUp, Clipboard, FileJson } from "lucide-react";
+import { useClipboardFeedback } from "../../hooks/useClipboardFeedback";
 import { countLogLevels, formatLogEntries, LOG_LEVEL_LABELS, serializeLogDetail } from "../../lib/logs";
+import { clientStorage } from "../../platform/client";
 import type { AppLogEntry, LogLevel } from "../../types";
 
 type LogFilter = LogLevel | "all";
@@ -18,7 +20,7 @@ const FILTERS: LogFilter[] = ["all", "info", "success", "warning", "error"];
 
 export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
   const [filter, setFilter] = useState<LogFilter>("all");
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useClipboardFeedback();
   const [collapsed, setCollapsed] = useState(() => initialCollapsed ?? readStoredCollapsed());
   const counts = useMemo(() => countLogLevels(log), [log]);
   const visibleLog = filter === "all" ? log : log.filter((entry) => entry.level === filter);
@@ -30,17 +32,6 @@ export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
       persistCollapsed(next);
       return next;
     });
-  };
-
-  const copyLogs = async () => {
-    if (!log.length || typeof navigator === "undefined" || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(formatLogEntries(log));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch {
-      setCopied(false);
-    }
   };
 
   return (
@@ -77,7 +68,7 @@ export function LogPanel({ log, scopeLabel, initialCollapsed }: LogPanelProps) {
               ))}
             </div>
             <div className="log-toolbar-actions">
-              <button type="button" className="log-tool-button" onClick={copyLogs} disabled={log.length === 0}>
+              <button type="button" className="log-tool-button" onClick={() => void copy(formatLogEntries(log))} disabled={log.length === 0}>
                 {copied ? <Check size={14} /> : <Clipboard size={14} />}
                 {copied ? "已复制" : "复制全部"}
               </button>
@@ -249,22 +240,12 @@ function resolveJsonViewerValue(detail: unknown) {
 }
 
 function readStoredCollapsed() {
-  if (typeof window === "undefined") return true;
-  try {
-    const stored = window.localStorage.getItem(LOG_COLLAPSED_STORAGE_KEY);
-    return stored == null ? true : stored === "true";
-  } catch {
-    return true;
-  }
+  const stored = clientStorage.get(LOG_COLLAPSED_STORAGE_KEY);
+  return stored == null ? true : stored === "true";
 }
 
 function persistCollapsed(value: boolean) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(LOG_COLLAPSED_STORAGE_KEY, String(value));
-  } catch {
-    // Ignore storage failures; the UI state still changes in memory.
-  }
+  clientStorage.set(LOG_COLLAPSED_STORAGE_KEY, String(value));
 }
 
 function formatLogTime(value: number) {

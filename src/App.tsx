@@ -1,17 +1,21 @@
 import { Circle, Github, Radar, RefreshCw } from "lucide-react";
 import clsx from "clsx";
 import { APP_TABS } from "./app/tabs";
+import { AppErrorBoundary } from "./app/AppErrorBoundary";
 import { AppRuntimeProvider, useAppRuntime } from "./app/runtime";
 import { LogPanel, RecommendedWorkflow } from "./components/ui";
 import { ConvertPanel } from "./features/convert/ConvertPanel";
 import { InspectPage } from "./features/inspect/InspectPage";
 import { SplitPanel } from "./features/split/SplitPanel";
+import { openExternal, reloadClient } from "./platform/client";
 
 export function App() {
   return (
-    <AppRuntimeProvider>
-      <AppShell />
-    </AppRuntimeProvider>
+    <AppErrorBoundary>
+      <AppRuntimeProvider>
+        <AppShell />
+      </AppRuntimeProvider>
+    </AppErrorBoundary>
   );
 }
 
@@ -31,6 +35,7 @@ function AppShell() {
     dismissWorkflow,
     sourceLabel,
     sourceKindText,
+    backendTasks,
   } = useAppRuntime();
 
   return (
@@ -74,13 +79,13 @@ function AppShell() {
 
           <div className="client-nav-fill" aria-hidden="true" />
           <footer className="client-nav-tools" aria-label="工具操作">
-            <button type="button" title="重新加载" aria-label="重新加载" onClick={() => window.location.reload()}>
+            <button type="button" title="重新加载" aria-label="重新加载" onClick={reloadClient} disabled={busy}>
               <RefreshCw size={15} />
               <span>刷新</span>
             </button>
-            <button type="button" title="GitHub" aria-label="GitHub" onClick={() => window.open("https://github.com/seakee/CPA-Manager-Plus", "_blank")}>
+            <button type="button" title="GitHub 交互参考项目" aria-label="GitHub 交互参考项目" onClick={() => openExternal("https://github.com/seakee/CPA-Manager-Plus")}>
               <Github size={15} />
-              <span>源码</span>
+              <span>参考</span>
             </button>
           </footer>
         </aside>
@@ -99,11 +104,15 @@ function AppShell() {
 
           <section className="client-workspace">
             {showWorkflow && <RecommendedWorkflow onNavigate={(nextTab) => setTab(nextTab)} onDismiss={dismissWorkflow} />}
-            {tab === "inspect" && <InspectPage runTask={runTask} busy={busy} appendLog={appendLog} sharedSource={sharedSource} />}
-            {tab === "convert" && (
-              <ConvertPanel busy={busy} runTask={runTask} appendLog={appendLog} sharedSource={sharedSource} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />
-            )}
-            {tab === "split" && <SplitPanel busy={busy} runTask={runTask} sharedSource={sharedSource} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />}
+            <div className="workspace-view" hidden={tab !== "inspect"}>
+              <InspectPage runTask={runTask} busy={busy} appendLog={appendLog} sharedSource={sharedSource} backendTasks={backendTasks} />
+            </div>
+            <div className="workspace-view" hidden={tab !== "convert"}>
+              <ConvertPanel busy={busy} runTask={runTask} appendLog={appendLog} sharedSource={sharedSource} backendTasks={backendTasks} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />
+            </div>
+            <div className="workspace-view" hidden={tab !== "split"}>
+              <SplitPanel busy={busy} runTask={runTask} sharedSource={sharedSource} backendTasks={backendTasks} onSharedSourceChange={setSharedSource} onNavigate={navigateWithSource} />
+            </div>
           </section>
 
           <LogPanel log={visibleLog} scopeLabel={currentTab.label} />

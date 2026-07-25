@@ -1,0 +1,235 @@
+.metric-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.inspect-metrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(21, 26, 39, 0.92);
+}
+
+.inspect-card {
+  min-height: 110px;
+  padding: 14px;
+  border-radius: 11px;
+  background:
+    linear-gradient(135deg, rgba(63, 156, 255, 0.08), transparent 58%),
+    #182236;
+  border: 1px solid rgba(63, 156, 255, 0.38);
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.inspect-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.inspect-card-icon {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(63, 156, 255, 0.14);
+}
+
+.inspect-card-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.inspect-card strong {
+  color: var(--blue);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.inspect-card.blue {
+  border-color: rgba(63, 156, 255, 0.55);
+}
+
+.inspect-card.cyan {
+  background:
+    linear-gradient(135deg, rgba(25, 185, 242, 0.09), transparent 58%),
+    #152536;
+  border-color: rgba(25, 185, 242, 0.55);
+}
+
+.inspect-card.cyan .inspect-card-icon {
+  background: rgba(25, 185, 242, 0.14);
+}
+
+.inspect-card.cyan strong {
+  color: var(--cyan);
+}
+
+.inspect-card.red {
+  background:
+    linear-gradient(135deg, rgba(255, 103, 105, 0.11), transparent 58%),
+    #2a1d2a;
+  border-color: rgba(255, 103, 105, 0.55);
+}
+
+.inspect-card.red .inspect-card-icon {
+  background: rgba(255, 103, 105, 0.15);
+}
+
+.inspect-card.red strong {
+  color: var(--red);
+}
+
+.inspect-card.amber {
+  background:
+    linear-gradient(135deg, rgba(240, 162, 46, 0.11), transparent 58%),
+    #28231c;
+  border-color: rgba(240, 162, 46, 0.55);
+}
+
+.inspect-card.amber .inspect-card-icon {
+  background: rgba(240, 162, 46, 0.16);
+}
+
+.inspect-card.amber strong {
+  color: var(--amber);
+}
+
+.inspect-card.green {
+  background:
+    linear-gradient(135deg, rgba(107, 210, 65, 0.1), transparent 58%),
+    #182a25;
+  border-color: rgba(107, 210, 65, 0.55);
+}
+
+.inspect-card.green .inspect-card-icon {
+  background: rgba(107, 210, 65, 0.15);
+}
+
+.inspect-card.green strong {
+  color: var(--green);
+}
+
+.inspect-card.purple {
+  background:
+    linear-gradient(135deg, rgba(139, 92, 246, 0.12), transparent 58%),
+    #211d34;
+  border-color: rgba(139, 92, 246, 0.58);
+}
+
+.inspect-card.purple .inspect-card-icon {
+  background: rgba(139, 92, 246, 0.18);
+}
+
+.inspect-card.purple strong {
+  color: #8b5cf6;
+}
+
+.filter-row {
+  margin: 14px 0 12px;
+  padding: 6px 8px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  border-radius: 13px;
+  background: rgba(15, 21, 34, 0.62);
+}
+
+.filter-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-label {
+  color: #b5bfce;
+  font-weight: 900;
+  font-size: 12px;
+  margin-right: 2px;
+}
+
+.filter-chip {
+  gap: 8px;
+  min-height: 31px;
+  border: 1px solid transparent;
+  padding: 0 10px;
+  color: #c4cfdf;
+  background: transparent;
+  cursor: pointer;
+}
+
+.filter-chip span {
+  min-width: 27px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #aeb8c8;
+  background: #2a3040;
+}
+
+.filter-chip.active {
+  color: #66b2ff;
+  background: rgba(63, 156, 255, 0.13);
+  border-color: rgba(63, 156, 255, 0.24);
+}
+
+.filter-chip.active span {
+  color: #d8ecff;
+  background: rgba(63, 156, 255, 0.28);
+}
+
+.batch-action-button {
+  min-height: 38px;
+  padding: 0 14px;
+}
+
+.batch-action-button.muted {
+  color: #aeb8c8;
+  background: #252b3b;
+  border: 1px solid #333b50;
+}
+
+.table-wrap {
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  color: #d6deeb;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #151b29;
+  color: #b1bacb;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+tbody tr {
+  background: #151a27;
+}
+
+tbody tr:hover {
+  background: #192235;
+}

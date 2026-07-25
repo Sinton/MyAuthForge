@@ -12,14 +12,16 @@ type InspectResultsProps = {
 };
 
 export function InspectResults({ controller, appendLog }: InspectResultsProps) {
-  const { state, metrics, sorted, filtered, paged, currentPage, totalPages } = controller;
+  const { state, metrics, sorted, paged, filteredTotal, currentPage, totalPages, serverPaged } = controller;
   const summary = state.summary;
   const isInspecting = state.phase === "inspecting";
   const isLoadingRegistry = state.loadingDirectory;
   const hasLoadedRegistry = (state.phase === "loaded" || isInspecting || isLoadingRegistry) && summary !== null;
   const hasInspectionResults = state.phase === "inspected" && summary !== null;
-  const reloginItems = sorted.filter((item) => recommendationFor(item).key === "relogin");
-  const deleteItems = sorted.filter((item) => recommendationFor(item).key === "delete");
+  const bulkSource = serverPaged ? paged : sorted;
+  const reloginItems = bulkSource.filter((item) => recommendationFor(item).key === "relogin");
+  const deleteItems = bulkSource.filter((item) => recommendationFor(item).key === "delete");
+  const bulkLabel = serverPaged ? "本页" : "";
 
   return (
     <section className="results-band">
@@ -38,20 +40,21 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
         </div>
         {hasInspectionResults && (
           <div className="batch-actions">
+            {state.resultReadOnly && <span className="result-readonly-badge">恢复结果 · 只读</span>}
             <button
               className={clsx("batch-action-button", reloginItems.length > 0 ? "danger" : "muted")}
-              disabled={state.movingToTrash || reloginItems.length === 0}
-              onClick={() => controller.moveItemsToTrash(reloginItems, "删除需重新登录账号")}
+              disabled={state.resultReadOnly || state.movingToTrash || reloginItems.length === 0}
+              onClick={() => controller.moveItemsToTrash(reloginItems, `删除${bulkLabel}需重新登录账号`)}
             >
               <Trash2 size={16} />
-              删除需重新登录账号 {metrics.relogin}
+              删除{bulkLabel}需重新登录账号 {serverPaged ? reloginItems.length : metrics.relogin}
             </button>
             <button
               className={clsx("batch-action-button", deleteItems.length > 0 ? "danger" : "muted")}
-              disabled={state.movingToTrash || deleteItems.length === 0}
-              onClick={() => controller.moveItemsToTrash(deleteItems, "执行建议删除操作")}
+              disabled={state.resultReadOnly || state.movingToTrash || deleteItems.length === 0}
+              onClick={() => controller.moveItemsToTrash(deleteItems, `执行${bulkLabel}建议删除操作`)}
             >
-              {deleteItems.length > 0 ? "执行建议操作" : "无可执行建议"}
+              {deleteItems.length > 0 ? `执行${bulkLabel}建议操作 ${deleteItems.length}` : "无可执行建议"}
             </button>
           </div>
         )}
@@ -76,20 +79,40 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
 
       {hasInspectionResults ? (
         <>
-          <InspectTable
-            items={paged}
-            movingToTrash={state.movingToTrash}
-            appendLog={appendLog}
-            moveItemsToTrash={(items: InspectResult[], label: string) => controller.moveItemsToTrash(items, label)}
-          />
-          <PaginationBar
-            total={filtered.length}
-            page={currentPage}
-            totalPages={totalPages}
-            pageSize={state.pageSize}
-            onPageChange={controller.setPage}
-            onPageSizeChange={controller.setPageSize}
-          />
+          {state.resultReadOnly && (
+            <div className="result-recovery-notice">这是 WebView 刷新后恢复的短期分页结果。认证来源路径未恢复，因此文件操作已禁用。</div>
+          )}
+          {state.resultRecoveryError && (
+            <div className="result-recovery-error" role="alert">
+              <div>
+                <strong>巡检结果读取失败</strong>
+                <span>{state.resultRecoveryError}</span>
+              </div>
+              <button onClick={controller.retryResultRecovery}>重试读取</button>
+            </div>
+          )}
+          {state.recoveringResults && paged.length === 0 ? (
+            <div className="result-recovery-loading">正在读取第 {currentPage} 页巡检结果…</div>
+          ) : (
+            <InspectTable
+              items={paged}
+              movingToTrash={state.movingToTrash}
+              readOnly={state.resultReadOnly}
+              appendLog={appendLog}
+              moveItemsToTrash={(items: InspectResult[], label: string) => controller.moveItemsToTrash(items, label)}
+            />
+          )}
+          {!state.resultRecoveryError && (
+            <PaginationBar
+              total={filteredTotal}
+              page={currentPage}
+              totalPages={totalPages}
+              pageSize={state.pageSize}
+              disabled={state.recoveringResults}
+              onPageChange={controller.setPage}
+              onPageSizeChange={controller.setPageSize}
+            />
+          )}
         </>
       ) : hasLoadedRegistry ? (
         <div className="registry-loaded-state">
@@ -122,6 +145,7 @@ function PaginationBar({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  disabled = false,
 }: {
   total: number;
   page: number;
@@ -129,6 +153,7 @@ function PaginationBar({
   pageSize: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
+  disabled?: boolean;
 }) {
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(total, page * pageSize);
@@ -140,25 +165,25 @@ function PaginationBar({
       <div className="pagination-actions">
         <label>
           每页
-          <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.currentTarget.value))}>
+          <select disabled={disabled} value={pageSize} onChange={(event) => onPageSizeChange(Number(event.currentTarget.value))}>
             <option value={25}>25</option>
             <option value={50}>50</option>
             <option value={100}>100</option>
           </select>
         </label>
-        <button onClick={() => onPageChange(1)} disabled={page <= 1}>
+        <button onClick={() => onPageChange(1)} disabled={disabled || page <= 1}>
           首页
         </button>
-        <button onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+        <button onClick={() => onPageChange(page - 1)} disabled={disabled || page <= 1}>
           上一页
         </button>
         <strong>
           {page} / {totalPages}
         </strong>
-        <button onClick={() => onPageChange(page + 1)} disabled={page >= totalPages}>
+        <button onClick={() => onPageChange(page + 1)} disabled={disabled || page >= totalPages}>
           下一页
         </button>
-        <button onClick={() => onPageChange(totalPages)} disabled={page >= totalPages}>
+        <button onClick={() => onPageChange(totalPages)} disabled={disabled || page >= totalPages}>
           末页
         </button>
       </div>

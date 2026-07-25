@@ -1,0 +1,423 @@
+/* Desktop client light skin overrides */
+.tool-panel,
+.log-panel,
+.task-step-card,
+.task-result-card,
+.source-alert,
+.preview-card,
+.page-intro,
+.recommended-workflow,
+.task-running-banner,
+.task-conclusion {
+  border-color: #dce2ea;
+  background: #fff;
+  box-shadow: none;
+}
+
+.tool-panel {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.panel-title {
+  border-bottom-color: #e6ebf1;
+}
+
+.panel-title svg {
+  color: var(--green);
+}
+
+.panel-title h2,
+.page-intro h2,
+.task-step-head h3,
+.task-result-head h3,
+.preview-head h3,
+.workflow-title strong,
+.scenario-title-row strong,
+.task-section-label,
+.workflow-action-copy strong,
+.task-conclusion strong {
+  color: #202733;
+}
+
+.page-intro {
+  background: #f9fafb;
+}
+
+.page-intro span,
+.workflow-title span {
+  color: #7b8492;
+}
+
+.page-intro p,
+.task-step-head p,
+.task-result-head p,
+.preview-head p,
+.scenario-copy small,
+.scenario-meta,
+.task-hint,
+.field-description,
+.task-conclusion p,
+.workflow-action-copy span {
+  color: #667085;
+}
+
+.recommended-workflow {
+  border-style: solid;
+  background: #f4f7f8;
+}
+
+.workflow-steps button,
+.workflow-dismiss {
+  color: #344054;
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.workflow-steps button:hover,
+.workflow-dismiss:hover {
+  color: #0f8f5f;
+  border-color: rgba(23, 178, 106, 0.36);
+  background: rgba(23, 178, 106, 0.07);
+}
+
+.primary,
+.dropdown-button.primary,
+.workflow-action.primary {
+  color: #fff;
+  background: #17b26a;
+  box-shadow: none;
+}
+
+.primary:hover:not(:disabled),
+.dropdown-button.primary:hover:not(:disabled),
+.workflow-action.primary:hover:not(:disabled) {
+  background: #0f8f5f;
+}
+
+.secondary,
+.dropdown-button.secondary,
+.workflow-action,
+.row-actions button,
+.log-tool-button {
+  color: #344054;
+  background: #fff;
+  border: 1px solid #dce2ea;
+}
+
+.secondary:hover:not(:disabled),
+.dropdown-button.secondary:hover:not(:disabled),
+.workflow-action:hover:not(:disabled),
+.row-actions button:hover:not(:disabled),
+.log-tool-button:hover:not(:disabled) {
+  color: #202733;
+  border-color: #c4ccd8;
+  background: #f4f6f8;
+}
+
+.danger-button,
+.danger,
+.row-actions .delete-mini,
+.workflow-action.danger {
+  color: #fff;
+  background: #e5484d;
+  box-shadow: none;
+}
+
+.mode-switch,
+.segmented,
+.log-filter-group {
+  background: #eef2f6;
+  border-color: #dce2ea;
+}
+
+.mode-switch button,
+.segmented button,
+.log-filter-button,
+.log-tool-button {
+  color: #667085;
+}
+
+.mode-switch .selected,
+.segmented .selected,
+.log-filter-button.active {
+  color: #0f8f5f;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(23, 178, 106, 0.24);
+}
+
+input,
+textarea {
+  color: #202733;
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+input:focus,
+textarea:focus {
+  border-color: rgba(23, 178, 106, 0.55);
+  box-shadow: 0 0 0 3px rgba(23, 178, 106, 0.1);
+}
+
+textarea,
+.result pre,
+.log-detail,
+.json-viewer {
+  color: #344054;
+}
+
+.dropdown-menu,
+.confirm-dialog {
+  color: #202733;
+  background: #fff;
+  border-color: #dce2ea;
+  box-shadow: 0 18px 48px rgba(31, 41, 55, 0.16);
+}
+
+.dropdown-item {
+  color: #344054;
+}
+
+.dropdown-item:hover:not(:disabled) {
+  background: #f3f6f9;
+}
+
+.dropdown-item-icon,
+.scenario-icon,
+.task-step-index,
+.task-result-icon,
+.preview-icon,
+.task-file-icon {
+  color: #0f8f5f;
+  background: rgba(23, 178, 106, 0.1);
+  border-color: rgba(23, 178, 106, 0.18);
+}
+
+.scenario-card,
+.task-step-card,
+.task-result-card,
+.preview-card {
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.scenario-card:hover,
+.scenario-card.selected {
+  background: #f8fbfa;
+  border-color: rgba(23, 178, 106, 0.34);
+}
+
+.scenario-card.selected {
+  box-shadow: inset 3px 0 0 #17b26a;
+}
+
+.scenario-title-row em {
+  color: #0f8f5f;
+  background: rgba(23, 178, 106, 0.1);
+  border-color: rgba(23, 178, 106, 0.18);
+}
+
+.task-summary-item {
+  background: #f7f9fb;
+  border-color: #e6ebf1;
+}
+
+.task-summary-item strong,
+.task-summary-item.green strong {
+  color: #0f8f5f;
+}
+
+.task-summary-item.amber strong {
+  color: var(--amber);
+}
+
+.task-summary-item.red strong {
+  color: var(--red);
+}
+
+.task-summary-item.muted strong {
+  color: #667085;
+}
+
+.source-alert {
+  color: #8a5200;
+  background: #fff8e7;
+  border-color: #f5d38b;
+}
+
+.source-alert.success {
+  color: #0f6f4b;
+  background: #eefbf4;
+  border-color: #b9e8cf;
+}
+
+.source-alert.error,
+.task-issue.error {
+  color: #a32328;
+  background: #fff0f0;
+  border-color: #f6c7ca;
+}
+
+.task-issue {
+  color: #8a5200;
+  background: #fff8e7;
+  border-color: #f5d38b;
+}
+
+.advanced-panel {
+  border-color: #dce2ea;
+  background: #f8fafc;
+}
+
+.advanced-panel summary,
+.raw-result summary,
+.log-detail-panel summary {
+  color: #0f8f5f;
+}
+
+.task-file-row,
+.log-empty,
+.log-collapsed-bar,
+.task-empty-state,
+.raw-result,
+.result {
+  color: #344054;
+  background: #f8fafc;
+  border-color: #e6ebf1;
+}
+
+.task-file-copy strong,
+.task-file-copy small {
+  color: #344054;
+}
+
+.task-file-copy small {
+  color: #667085;
+}
+
+.workflow-action-bar {
+  background: #f8fafc;
+  border-color: #dce2ea;
+}
+
+.task-conclusion.success {
+  border-color: #b9e8cf;
+  background: #eefbf4;
+}
+
+.task-conclusion.warning {
+  border-color: #f5d38b;
+  background: #fff8e7;
+}
+
+.task-conclusion.error {
+  border-color: #f6c7ca;
+  background: #fff0f0;
+}
+
+.task-conclusion.info,
+.task-running-banner {
+  border-color: #c9ddf8;
+  background: #f1f7ff;
+}
+
+.confirm-overlay {
+  background: rgba(31, 41, 55, 0.34);
+  backdrop-filter: blur(7px);
+}
+
+.confirm-icon {
+  color: #e5484d;
+  background: #fff0f0;
+}
+
+.confirm-head h3,
+.confirm-row strong {
+  color: #202733;
+}
+
+.confirm-head p,
+.confirm-row small,
+.confirm-more,
+.confirm-summary {
+  color: #667085;
+}
+
+.confirm-row {
+  background: #f8fafc;
+  border-color: #e6ebf1;
+}
+
+.confirm-row span {
+  color: #344054;
+}
+
+.log-panel {
+  background: #f3f5f8;
+  border-color: #dde3ea;
+}
+
+.log-title {
+  color: #344054;
+}
+
+.log-title svg {
+  color: #0f8f5f;
+}
+
+.log-title strong,
+.log-message {
+  color: #202733;
+}
+
+.log-title span,
+.log-time {
+  color: #7b8492;
+}
+
+.log-filter-button span,
+.log-filter-button.active span {
+  color: #344054;
+  background: #fff;
+}
+
+.log-row:hover {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.log-detail-body {
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.log-detail-switch {
+  background: #eef2f6;
+  border-color: #dce2ea;
+}
+
+.log-detail-switch button.active {
+  color: #0f8f5f;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(23, 178, 106, 0.24);
+}
+
+.json-key {
+  color: #1769aa;
+}
+
+.json-string {
+  color: #0f8f5f;
+}
+
+.json-number {
+  color: #b45309;
+}
+
+.json-boolean {
+  color: #7c3aed;
+}
+
+.json-bracket {
+  color: #344054;
+}
+

@@ -5,11 +5,13 @@ use crate::events::{
     auth_registry_batch_size, emit_task_progress, task_id_or_default, AUTH_REGISTRY_PROGRESS_EVENT,
 };
 use crate::filesystem::{collect_json_files, is_json_file, unique_trash_destination};
+use crate::tasks::ensure_task_active;
 use crate::{
-    AuthFileRecord, AuthRegistryRequest, InspectSummary, TaskProgressEvent, TrashMoveItem,
-    TrashMoveRequest, TrashMoveSummary, AUTH_REGISTRY_PARSE_CONCURRENCY,
+    AuthFileRecord, AuthRegistryRequest, DomainError, InspectSummary, TaskCancellation,
+    TaskProgressEvent, TrashMoveItem, TrashMoveRequest, TrashMoveSummary,
+    AUTH_REGISTRY_PARSE_CONCURRENCY,
 };
-use anyhow::{anyhow, Context, Result};
+use anyhow::Result;
 use chrono::{DateTime, Utc};
 use futures::stream::{self, StreamExt};
 use serde_json::Value;
@@ -24,10 +26,20 @@ pub(crate) struct LocalAuthEntry {
     pub(crate) content: Option<String>,
 }
 
+#[cfg(test)]
 pub(crate) async fn inner_load_auth_directory(
     request: AuthRegistryRequest,
     app: Option<&AppHandle>,
 ) -> Result<InspectSummary> {
+    inner_load_auth_directory_with_cancellation(request, app, None).await
+}
+
+pub(crate) async fn inner_load_auth_directory_with_cancellation(
+    request: AuthRegistryRequest,
+    app: Option<&AppHandle>,
+    cancellation: Option<&TaskCancellation>,
+) -> Result<InspectSummary> {
+    ensure_task_active(cancellation)?;
     let task_id = task_id_or_default(&request.task_id, "auth-registry");
     let batch_size = auth_registry_batch_size(request.batch_size);
     let source_files = collect_json_files(&[request.input_path], request.recursive)?;
@@ -51,7 +63,9 @@ pub(crate) async fn inner_load_auth_directory(
     );
 
     for chunk in source_files.chunks(batch_size) {
+        ensure_task_active(cancellation)?;
         let entries = parse_auth_registry_entries_chunk(chunk.to_vec(), now, false).await?;
+        ensure_task_active(cancellation)?;
         for mut entry in entries {
             apply_duplicate_marker(&mut entry.record, &mut seen);
             let (group, _) = load_group_for_record(&entry.record);
@@ -97,12 +111,19 @@ pub(crate) fn inner_move_auth_files_to_trash(
     request: TrashMoveRequest,
 ) -> Result<TrashMoveSummary> {
     if request.trash_dir.trim().is_empty() {
-        return Err(anyhow!("废纸箱目录不能为空"));
+        return Err(
+            DomainError::validation("trash_directory_required", "废纸箱目录不能为空").into(),
+        );
     }
 
     let trash_dir = PathBuf::from(&request.trash_dir);
-    fs::create_dir_all(&trash_dir)
-        .with_context(|| format!("创建废纸箱目录失败: {}", trash_dir.display()))?;
+    fs::create_dir_all(&trash_dir).map_err(|error| {
+        DomainError::io(
+            "trash_directory_create_failed",
+            format!("创建废纸箱目录失败: {}", trash_dir.display()),
+        )
+        .with_source(error)
+    })?;
     let trash_canonical = trash_dir.canonicalize().unwrap_or(trash_dir.clone());
     let mut results = Vec::new();
     let mut moved = 0usize;
@@ -242,17 +263,25 @@ pub(crate) async fn parse_auth_registry_entries_chunk(
     now: DateTime<Utc>,
     keep_content: bool,
 ) -> Result<Vec<LocalAuthEntry>> {
-    let mut indexed = stream::iter(paths.into_iter().enumerate().map(|(index, path)| {
-        let now = now.clone();
-        async move {
-            let entry = tokio::task::spawn_blocking(move || {
-                parse_auth_registry_entry(path, now, keep_content)
-            })
-            .await
-            .map_err(|error| anyhow!("认证文件解析任务失败: {error}"))?;
-            Ok::<(usize, LocalAuthEntry), anyhow::Error>((index, entry))
-        }
-    }))
+    let mut indexed = stream::iter(
+        paths
+            .into_iter()
+            .enumerate()
+            .map(|(index, path)| async move {
+                let entry = tokio::task::spawn_blocking(move || {
+                    parse_auth_registry_entry(path, now, keep_content)
+                })
+                .await
+                .map_err(|error| {
+                    DomainError::task(
+                        "auth_parse_task_failed",
+                        format!("认证文件解析任务失败: {error}"),
+                    )
+                    .with_source(error)
+                })?;
+                Ok::<(usize, LocalAuthEntry), anyhow::Error>((index, entry))
+            }),
+    )
     .buffer_unordered(AUTH_REGISTRY_PARSE_CONCURRENCY)
     .collect::<Vec<_>>()
     .await

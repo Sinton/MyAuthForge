@@ -313,3 +313,29 @@
   color: var(--text);
   background: #e8edf4;
 }
+
+.app-fatal-error {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.app-fatal-error > div {
+  width: min(520px, 100%);
+  padding: 28px;
+  border: 1px solid #f0b7b7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(31, 41, 55, 0.12);
+}
+
+.app-fatal-error span,
+.app-fatal-error p {
+  color: #6b7280;
+}
+
+.app-fatal-error h1 {
+  margin: 8px 0;
+  color: #991b1b;
+  font-size: 20px;
+}

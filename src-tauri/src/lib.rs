@@ -2,19 +2,34 @@ mod auth;
 mod auth_registry;
 mod codex;
 mod codex_classifier;
+mod command_runner;
 mod commands;
 mod conversion;
 mod conversion_plan;
+mod errors;
 mod events;
 mod filesystem;
+mod inspect_cache;
 mod models;
+mod output_writer;
+mod prepared;
+mod protocol;
+mod tasks;
 mod token_utils;
+mod transaction;
 
 use commands::{
-    check_output_conflicts, convert_to_sub2api, inspect_codex_accounts, load_auth_directory,
+    cancel_task, check_output_conflicts, convert_to_sub2api, get_inspect_result_page,
+    get_task_status, inspect_codex_accounts, list_tasks, load_auth_directory,
     move_auth_files_to_trash, preview_sub2api, split_sub2api, sub2api_to_cpa,
 };
+pub use errors::*;
+pub use inspect_cache::InspectResultCache;
 pub use models::*;
+pub use prepared::PreparedTaskManager;
+pub use protocol::*;
+pub use tasks::*;
+use tauri::Manager;
 
 const CODEX_USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 const CODEX_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
@@ -33,8 +48,15 @@ mod tests;
 
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let cache_root = app.path().app_cache_dir()?.join("runtime-cache-v1");
+            std::fs::create_dir_all(&cache_root)?;
+            app.manage(TaskManager::default());
+            app.manage(PreparedTaskManager::new(cache_root.join("prepared")));
+            app.manage(InspectResultCache::new(cache_root.join("inspect-results")));
+            Ok(())
+        })
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
             load_auth_directory,
             move_auth_files_to_trash,
@@ -44,6 +66,10 @@ pub fn run() {
             split_sub2api,
             preview_sub2api,
             inspect_codex_accounts,
+            get_inspect_result_page,
+            cancel_task,
+            get_task_status,
+            list_tasks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

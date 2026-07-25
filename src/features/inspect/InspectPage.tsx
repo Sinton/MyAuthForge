@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import { Play, Radar, RefreshCw } from "lucide-react";
-import type { AppendLog, RunTask, SharedSourceState } from "../../types";
+import { TaskRecoveryCard } from "../../components/ui";
+import { latestCompletedTask } from "../../lib/tasks";
+import type { AppendLog, RunTask, SharedSourceState, TaskSnapshot } from "../../types";
 import { AuthSourceDropdown } from "./AuthSourceDropdown";
 import { InspectConfig } from "./InspectConfig";
 import { InspectMetricsGrid } from "./InspectMetricsGrid";
@@ -13,12 +15,14 @@ type InspectPageProps = {
   busy: boolean;
   appendLog: AppendLog;
   sharedSource?: SharedSourceState | null;
+  backendTasks?: TaskSnapshot[];
 };
 
-export function InspectPage({ runTask, busy, appendLog, sharedSource }: InspectPageProps) {
-  const controller = useInspectController({ runTask, busy, appendLog, sharedSource });
+export function InspectPage({ runTask, busy, appendLog, sharedSource, backendTasks }: InspectPageProps) {
+  const controller = useInspectController({ runTask, busy, appendLog, sharedSource, backendTasks });
   const { state, metrics } = controller;
   const taskBusy = busy || state.loadingDirectory || state.phase === "inspecting";
+  const recoveredTask = latestCompletedTask(backendTasks, ["inspect"]);
 
   return (
     <div className="inspection-page">
@@ -55,12 +59,13 @@ export function InspectPage({ runTask, busy, appendLog, sharedSource }: InspectP
             </button>
           </div>
         </div>
-        <InspectProgressPanel progress={state.progress} concurrency={state.concurrency} />
+        <InspectProgressPanel progress={state.progress} concurrency={state.concurrency} onCancel={controller.cancelCurrentTask} />
       </section>
 
       <InspectConfig controller={controller} />
       <InspectMetricsGrid controller={controller} />
       <InspectResults controller={controller} appendLog={appendLog} />
+      {!state.summary && recoveredTask && <TaskRecoveryCard task={recoveredTask} title="上次 Codex 任务摘要" />}
     </div>
   );
 }

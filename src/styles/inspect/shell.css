@@ -1,0 +1,187 @@
+.inspection-page {
+  display: grid;
+  gap: 16px;
+}
+
+.method-band,
+.run-band,
+.config-band,
+.results-band {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(21, 26, 39, 0.95);
+}
+
+.method-band {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+}
+
+.method-pill {
+  min-height: 42px;
+  padding: 0 16px;
+  color: #73bbff;
+  font-weight: 900;
+  background: rgba(63, 156, 255, 0.13);
+  border: 1px solid rgba(63, 156, 255, 0.34);
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.method-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.method-copy strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.method-copy span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.run-band {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.run-band-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+}
+
+.status-row,
+.run-actions,
+.batch-actions,
+.row-actions,
+.filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.run-state,
+.soft-badge,
+.warn-badge,
+.pill,
+.action-pill,
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+.run-state {
+  gap: 8px;
+  padding: 10px 15px;
+  color: #89de65;
+  background: rgba(107, 210, 65, 0.11);
+  border: 1px solid rgba(107, 210, 65, 0.35);
+}
+
+.run-state span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.run-state.idle {
+  color: var(--amber);
+  background: rgba(240, 162, 46, 0.12);
+  border-color: rgba(240, 162, 46, 0.28);
+}
+
+.soft-badge,
+.warn-badge {
+  min-height: 34px;
+  padding: 8px 13px;
+  color: #b9c2d2;
+  background: #242a39;
+}
+
+.warn-badge {
+  color: #ffbd61;
+  background: rgba(240, 162, 46, 0.16);
+}
+
+.config-band,
+.results-band {
+  padding: 16px;
+}
+
+.section-heading,
+.results-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.section-heading h2,
+.results-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.results-head p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.config-cell {
+  min-height: 74px;
+  padding: 12px;
+  border-radius: 11px;
+  background: #181e2d;
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+  align-content: center;
+}
+
+.config-cell span,
+.inspect-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.config-cell strong {
+  color: #fff;
+  font-size: 15px;
+}
+
+.config-cell small,
+.inspect-card small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.config-editor {
+  display: grid;
+  gap: 4px;
+}

@@ -7,11 +7,12 @@ import type { AppendLog, InspectResult } from "../../types";
 type InspectTableProps = {
   items: InspectResult[];
   movingToTrash: boolean;
+  readOnly?: boolean;
   appendLog: AppendLog;
   moveItemsToTrash: (items: InspectResult[], label: string) => Promise<void>;
 };
 
-export function InspectTable({ items, movingToTrash, appendLog, moveItemsToTrash }: InspectTableProps) {
+export function InspectTable({ items, movingToTrash, readOnly = false, appendLog, moveItemsToTrash }: InspectTableProps) {
   return (
     <div className="inspection-table">
       <div className="inspection-list-head" aria-hidden="true">
@@ -75,7 +76,9 @@ export function InspectTable({ items, movingToTrash, appendLog, moveItemsToTrash
                 </div>
 
                 <div className="inspect-row-operation">
-                  {action.key === "keep" ? (
+                  {readOnly ? (
+                    <span className="noop-action">仅查看</span>
+                  ) : action.key === "keep" ? (
                     <span className="noop-action">无需执行</span>
                   ) : (
                     <div className="row-actions">

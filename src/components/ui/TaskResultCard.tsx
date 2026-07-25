@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, Clipboard, FileJson, Info, ListChecks, XCircle } from "lucide-react";
 import type { TaskFileItem, TaskIssue } from "../../types";
+import { useClipboardFeedback } from "../../hooks/useClipboardFeedback";
 import { ResultCard } from "./ResultCard";
 
 export type TaskMetricItem = {
@@ -101,20 +102,9 @@ export function TaskResultCard({ title, description, conclusion, metrics = [], f
 }
 
 function FileRow({ file }: { file: TaskFileItem }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useClipboardFeedback();
   const copyValue = file.path ?? file.content ?? file.name ?? "";
   const displayName = file.name ?? file.path?.split(/[\\/]/).pop() ?? "inline.json";
-
-  const copy = async () => {
-    if (!copyValue || typeof navigator === "undefined" || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(copyValue);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
     <div className="task-file-row">
@@ -125,7 +115,7 @@ function FileRow({ file }: { file: TaskFileItem }) {
         <strong>{displayName}</strong>
         <small>{file.path ?? (file.content ? "内存生成，未写入磁盘" : "未提供路径")}</small>
       </div>
-      <button type="button" className="secondary compact" onClick={copy} disabled={!copyValue}>
+      <button type="button" className="secondary compact" onClick={() => void copy(copyValue)} disabled={!copyValue}>
         <Clipboard size={14} />
         {copied ? "已复制" : "复制"}
       </button>

@@ -1,11 +1,16 @@
-use crate::codex::{DiagnosticInfo, UsageWindows};
+mod results;
+
+pub(crate) use results::{
+    result_from_record, result_from_record_with_details, InspectResultDetails,
+};
+
 use crate::filesystem::{email_hint_from_path, path_label, token_email_hint};
 use crate::token_utils::{
     bool_field, decode_jwt_payload, int_field, non_empty, parse_expiry_time,
     resolve_codex_plan_type, str_field, string_or_join_array,
 };
-use crate::{AuthFileRecord, InspectResult, AUTH_CLAIM_KEY};
-use anyhow::{anyhow, Context, Result};
+use crate::{AuthFileRecord, DomainError, AUTH_CLAIM_KEY};
+use anyhow::{Context, Result};
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::{json, Value};
 use std::fs;
@@ -106,8 +111,10 @@ fn parse_token_json_inner(
     now: DateTime<Utc>,
     strict_inspection: bool,
 ) -> Result<ParsedToken> {
-    let value: Value =
-        serde_json::from_str(content).with_context(|| format!("JSON 解析失败: {source_name}"))?;
+    let value: Value = serde_json::from_str(content).map_err(|error| {
+        DomainError::validation("invalid_auth_json", format!("JSON 解析失败: {source_name}"))
+            .with_source(error)
+    })?;
     let source_path = PathBuf::from(source_name);
     let path = if source_path.as_os_str().is_empty() {
         Path::new(source_name)
@@ -123,29 +130,45 @@ fn parse_token_json_inner(
     let id_token = str_field(&value, "id_token").unwrap_or_default();
 
     if auth_file.status == "invalid" {
-        return Err(anyhow!("{}", auth_file.status_message));
+        return Err(
+            DomainError::validation("invalid_auth_file", auth_file.status_message.clone()).into(),
+        );
     }
     if strict_inspection && auth_file.status == "disabled" {
-        return Err(anyhow!("认证文件已禁用"));
+        return Err(DomainError::validation("auth_file_disabled", "认证文件已禁用").into());
     }
     if strict_inspection && auth_file.status == "expired" && refresh_token.is_empty() {
-        return Err(anyhow!("认证元数据已过期，且缺少 refresh_token"));
+        return Err(DomainError::validation(
+            "auth_metadata_expired",
+            "认证元数据已过期，且缺少 refresh_token",
+        )
+        .into());
     }
     if !is_codex_provider(&auth_file.provider) {
-        return Err(anyhow!("不支持的 provider: {}", auth_file.provider));
+        return Err(DomainError::validation(
+            "unsupported_auth_provider",
+            format!("不支持的 provider: {}", auth_file.provider),
+        )
+        .into());
     }
 
     if strict_inspection && access_token.is_empty() && refresh_token.is_empty() {
-        return Err(anyhow!("缺少 access_token/refresh_token/rt: {source_name}"));
+        return Err(DomainError::validation(
+            "missing_inspection_token",
+            format!("缺少 access_token/refresh_token/rt: {source_name}"),
+        )
+        .into());
     }
     if !strict_inspection
         && access_token.is_empty()
         && refresh_token.is_empty()
         && id_token.is_empty()
     {
-        return Err(anyhow!(
-            "缺少 access_token/refresh_token/rt/id_token: {source_name}"
-        ));
+        return Err(DomainError::validation(
+            "missing_conversion_token",
+            format!("缺少 access_token/refresh_token/rt/id_token: {source_name}"),
+        )
+        .into());
     }
     let access_claims = decode_jwt_payload(&access_token).unwrap_or(Value::Null);
     let id_claims = decode_jwt_payload(&id_token).unwrap_or(Value::Null);
@@ -158,13 +181,20 @@ fn parse_token_json_inner(
         .or_else(|| str_field(&value, "email"))
         .or_else(|| str_field(&id_claims, "email"))
         .or_else(|| email_hint_from_path(path))
-        .ok_or_else(|| anyhow!("缺少 email: {source_name}"))?;
+        .ok_or_else(|| {
+            DomainError::validation("missing_auth_email", format!("缺少 email: {source_name}"))
+        })?;
     let account_id = if strict_inspection && refresh_token.is_empty() {
         non_empty(auth_file.account_id.clone())
             .or_else(|| str_field(&value, "account_id"))
             .or_else(|| str_field(&value, "chatgpt_account_id"))
             .or_else(|| str_field(auth_claims, "chatgpt_account_id"))
-            .ok_or_else(|| anyhow!("缺少 account_id/chatgpt_account_id: {source_name}"))?
+            .ok_or_else(|| {
+                DomainError::validation(
+                    "missing_chatgpt_account_id",
+                    format!("缺少 account_id/chatgpt_account_id: {source_name}"),
+                )
+            })?
     } else {
         non_empty(auth_file.account_id.clone())
             .or_else(|| str_field(&value, "account_id"))
@@ -414,100 +444,6 @@ pub(crate) fn mark_invalid_record(mut record: AuthFileRecord, message: String) -
     record.status_message = message;
     record.unavailable = true;
     record
-}
-
-pub(crate) fn result_from_record(
-    record: AuthFileRecord,
-    group: String,
-    used_percent: Option<f64>,
-    reason: String,
-    status_code: Option<u16>,
-) -> InspectResult {
-    result_from_record_with_usage(
-        record,
-        group,
-        used_percent,
-        reason,
-        status_code,
-        UsageWindows::default(),
-    )
-}
-
-pub(crate) fn result_from_record_with_usage(
-    record: AuthFileRecord,
-    group: String,
-    used_percent: Option<f64>,
-    reason: String,
-    status_code: Option<u16>,
-    usage: UsageWindows,
-) -> InspectResult {
-    result_from_record_with_usage_and_refresh(
-        record,
-        group,
-        used_percent,
-        reason,
-        status_code,
-        usage,
-        None,
-        None,
-        DiagnosticInfo::default(),
-    )
-}
-
-pub(crate) fn result_from_record_with_usage_and_refresh(
-    record: AuthFileRecord,
-    group: String,
-    used_percent: Option<f64>,
-    reason: String,
-    status_code: Option<u16>,
-    usage: UsageWindows,
-    refresh_status: Option<String>,
-    refresh_message: Option<String>,
-    diagnostic: DiagnosticInfo,
-) -> InspectResult {
-    let resolved_plan_type = usage
-        .plan_type
-        .clone()
-        .or_else(|| record.plan_type.clone())
-        .or_else(|| record.account_type.clone());
-    let resolved_account_type = resolved_plan_type
-        .clone()
-        .or_else(|| record.account_type.clone());
-
-    InspectResult {
-        auth_index: record.auth_index,
-        name: record.name,
-        provider: record.provider,
-        email: record.email,
-        account_id: record.account_id,
-        source: record.source,
-        path: record.path,
-        size: record.size,
-        modtime: record.modtime,
-        status: record.status,
-        status_message: record.status_message,
-        disabled: record.disabled,
-        unavailable: record.unavailable,
-        account_type: resolved_account_type,
-        plan_type: resolved_plan_type,
-        account: record.account,
-        last_refresh: record.last_refresh,
-        expires_at: record.expires_at,
-        group,
-        used_percent,
-        primary_used_percent: usage.primary_used_percent,
-        primary_reset_at: usage.primary_reset_at,
-        secondary_used_percent: usage.secondary_used_percent,
-        secondary_reset_at: usage.secondary_reset_at,
-        reason,
-        status_code,
-        refresh_status,
-        refresh_message,
-        error_type: diagnostic.error_type,
-        error_code: diagnostic.error_code,
-        diagnostic_message: diagnostic.message,
-        raw_response: diagnostic.raw_response,
-    }
 }
 
 pub(crate) fn file_info(path: &Path) -> (u64, String) {

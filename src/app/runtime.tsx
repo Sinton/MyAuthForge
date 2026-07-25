@@ -1,8 +1,11 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { isTaskCancelledError } from "../api/errors";
 import { createAppLogEntry } from "../lib/logs";
-import type { AppendLog, AppLogEntry, LogScope, RunTask, SharedSourceState, TabId, WorkflowNavigate } from "../types";
+import type { AppendLog, AppLogEntry, LogScope, RunTask, SharedSourceState, TabId, TaskSnapshot, WorkflowNavigate } from "../types";
 import { APP_TABS, type AppTabDefinition } from "./tabs";
 import { compactPath, sourceKindLabel } from "./sourceDisplay";
+import { useBackendTasks } from "./useBackendTasks";
+import { clientStorage } from "../platform/client";
 
 const WORKFLOW_DISMISSED_STORAGE_KEY = "sub2api.workflow.dismissed";
 
@@ -22,76 +25,105 @@ type AppRuntimeValue = {
   dismissWorkflow: () => void;
   sourceLabel: string;
   sourceKindText: string;
+  backendTasks: TaskSnapshot[];
 };
 
 const AppRuntimeContext = createContext<AppRuntimeValue | null>(null);
 
 export function AppRuntimeProvider({ children }: { children: ReactNode }) {
   const [tab, setTab] = useState<TabId>("inspect");
-  const [busy, setBusy] = useState(false);
+  const [localBusy, setLocalBusy] = useState(false);
   const busyRef = useRef(false);
+  const { tasks: backendTasks, hasBlockingTask } = useBackendTasks();
+  const backendBusyRef = useRef(hasBlockingTask);
   const [showWorkflow, setShowWorkflow] = useState(readWorkflowVisible);
   const [log, setLog] = useState<AppLogEntry[]>([]);
   const [sharedSource, setSharedSource] = useState<SharedSourceState | null>(null);
-  const currentTab = APP_TABS.find((item) => item.id === tab) ?? APP_TABS[0];
-  const visibleLog = log.filter((item) => item.scope === tab || item.scope === "app");
+  const currentTab = useMemo(() => APP_TABS.find((item) => item.id === tab) ?? APP_TABS[0], [tab]);
+  const visibleLog = useMemo(() => log.filter((item) => item.scope === tab || item.scope === "app"), [log, tab]);
   const sourceLabel = sharedSource?.sourcePath ? compactPath(sharedSource.sourcePath) : "未选择来源";
   const sourceKindText = sourceKindLabel(sharedSource);
+  const busy = localBusy || hasBlockingTask;
+  backendBusyRef.current = hasBlockingTask;
 
-  const appendLog: AppendLog = (message, level = "info", detail, scope = tab) => {
+  const appendLog: AppendLog = useCallback((message, level = "info", detail, scope = tab) => {
     setLog((items) => [createAppLogEntry(message, level, detail, scope), ...items].slice(0, 200));
-  };
+  }, [tab]);
 
-  const runTask: RunTask = async (name, task, scope: LogScope = tab) => {
-    if (busyRef.current) {
+  const runTask: RunTask = useCallback(async (name, task, scope: LogScope = tab) => {
+    if (busyRef.current || backendBusyRef.current) {
       appendLog(`任务进行中，已忽略重复操作：${name}`, "warning", undefined, scope);
       return undefined;
     }
     busyRef.current = true;
-    setBusy(true);
+    setLocalBusy(true);
     appendLog(`开始：${name}`, "info", undefined, scope);
     try {
       const result = await task();
       appendLog(`完成：${name}`, "success", compactTaskDetail(result), scope);
       return result;
     } catch (error) {
-      appendLog(`失败：${error instanceof Error ? error.message : String(error)}`, "error", errorToLogDetail(error), scope);
+      const cancelled = isTaskCancelledError(error);
+      appendLog(
+        `${cancelled ? "已取消" : "失败"}：${error instanceof Error ? error.message : String(error)}`,
+        cancelled ? "warning" : "error",
+        errorToLogDetail(error),
+        scope,
+      );
       throw error;
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      setLocalBusy(false);
     }
-  };
+  }, [appendLog, tab]);
 
-  const navigateWithSource: WorkflowNavigate = (nextTab, source) => {
+  const navigateWithSource: WorkflowNavigate = useCallback((nextTab, source) => {
     if (source !== undefined) setSharedSource(source);
     setTab(nextTab);
-  };
+  }, []);
 
-  const dismissWorkflow = () => {
+  const dismissWorkflow = useCallback(() => {
     setShowWorkflow(false);
     persistWorkflowDismissed();
-  };
+  }, []);
+
+  const value = useMemo<AppRuntimeValue>(() => ({
+    tab,
+    setTab,
+    currentTab,
+    busy,
+    runTask,
+    log,
+    visibleLog,
+    appendLog,
+    sharedSource,
+    setSharedSource,
+    navigateWithSource,
+    showWorkflow,
+    dismissWorkflow,
+    sourceLabel,
+    sourceKindText,
+    backendTasks,
+  }), [
+    appendLog,
+    backendTasks,
+    busy,
+    currentTab,
+    dismissWorkflow,
+    log,
+    navigateWithSource,
+    runTask,
+    sharedSource,
+    showWorkflow,
+    sourceKindText,
+    sourceLabel,
+    tab,
+    visibleLog,
+  ]);
 
   return (
     <AppRuntimeContext.Provider
-      value={{
-        tab,
-        setTab,
-        currentTab,
-        busy,
-        runTask,
-        log,
-        visibleLog,
-        appendLog,
-        sharedSource,
-        setSharedSource,
-        navigateWithSource,
-        showWorkflow,
-        dismissWorkflow,
-        sourceLabel,
-        sourceKindText,
-      }}
+      value={value}
     >
       {children}
     </AppRuntimeContext.Provider>
@@ -105,13 +137,11 @@ export function useAppRuntime() {
 }
 
 function readWorkflowVisible() {
-  if (typeof localStorage === "undefined") return true;
-  return localStorage.getItem(WORKFLOW_DISMISSED_STORAGE_KEY) !== "1";
+  return clientStorage.get(WORKFLOW_DISMISSED_STORAGE_KEY) !== "1";
 }
 
 function persistWorkflowDismissed() {
-  if (typeof localStorage === "undefined") return;
-  localStorage.setItem(WORKFLOW_DISMISSED_STORAGE_KEY, "1");
+  clientStorage.set(WORKFLOW_DISMISSED_STORAGE_KEY, "1");
 }
 
 function compactTaskDetail(value: unknown) {
@@ -131,9 +161,13 @@ function compactTaskDetail(value: unknown) {
 
 function errorToLogDetail(error: unknown) {
   if (error instanceof Error) {
+    const commandError = error as Error & { code?: string; category?: string; retryable?: boolean };
     return {
       name: error.name,
       message: error.message,
+      code: commandError.code,
+      category: commandError.category,
+      retryable: commandError.retryable,
     };
   }
   return { error: String(error) };

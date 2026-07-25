@@ -1,17 +1,24 @@
 export type { AppendLog, AppLogEntry, LogLevel, LogScope, RunTask } from "./app";
 export type { NamedJsonContent } from "./common";
+export type { CommandErrorCategory, CommandErrorPayload } from "./errors";
 export type {
-  ConvertRequest,
+  ConvertOutput,
   ConvertOutputPreferences,
+  ConvertRequest,
+  ConvertSource,
   ConvertSummary,
   ForwardOutputMode,
   OutputConflictItem,
+  OutputConflictOperation,
   OutputConflictRequest,
   OutputConflictSummary,
   PreviewSub2apiRequest,
+  ReverseOutput,
   ReverseRequest,
   ReverseOutputMode,
   ReverseSummary,
+  SingleJsonSource,
+  SplitOutput,
   SplitRequest,
   SplitSummary,
   Sub2apiPreviewSummary,
@@ -23,6 +30,8 @@ export type {
   ActionFilter,
   InspectPhase,
   InspectRequest,
+  InspectResultPage,
+  InspectResultPageRequest,
   InspectResult,
   InspectResultBatchEvent,
   InspectSummary,
@@ -34,6 +43,7 @@ export type {
   TrashMoveSummary,
 } from "./inspect";
 export type { TabId } from "./navigation";
+export type { TaskKind, TaskOutcome, TaskSnapshot, TaskStatus } from "./task";
 export type {
   DetectedJsonKind,
   SharedSourceSetter,

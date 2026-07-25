@@ -1,5 +1,6 @@
 use crate::token_utils::str_field;
-use anyhow::{anyhow, Result};
+use crate::DomainError;
+use anyhow::Result;
 use chrono::Utc;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -13,7 +14,11 @@ pub(crate) fn collect_json_files(input_paths: &[String], recursive: bool) -> Res
     for input in input_paths.iter().filter(|input| !input.trim().is_empty()) {
         let path = PathBuf::from(input);
         if !path.exists() {
-            return Err(anyhow!("路径不存在: {input}"));
+            return Err(DomainError::not_found(
+                "input_path_not_found",
+                format!("路径不存在: {input}"),
+            )
+            .into());
         }
         let candidates = if path.is_dir() {
             walk_path(&path, recursive)?
@@ -46,19 +51,6 @@ pub(crate) fn walk_path(input: &Path, recursive: bool) -> Result<Vec<PathBuf>> {
             .map(|entry| entry.path())
             .collect())
     }
-}
-
-pub(crate) fn read_input_json(
-    input_path: Option<&str>,
-    json_content: Option<&str>,
-) -> Result<String> {
-    if let Some(content) = json_content.filter(|value| !value.trim().is_empty()) {
-        return Ok(content.to_string());
-    }
-    let path = input_path
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| anyhow!("需要提供文件路径或 JSON 内容"))?;
-    Ok(fs::read_to_string(path)?)
 }
 
 pub(crate) fn is_json_file(path: &Path) -> bool {

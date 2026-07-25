@@ -21,7 +21,7 @@ describe("App shell", () => {
     expect(html).toContain("互转");
     expect(html).toContain("分片");
     expect(html).toContain("刷新");
-    expect(html).toContain("源码");
+    expect(html).toContain("参考");
     expect(html).toContain("重新加载");
     expect(html).toContain("GitHub");
     expect(html).not.toContain("client-rail");

@@ -1,30 +1,6 @@
+use crate::NamedJsonContent;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct NamedJsonContent {
-    pub name: String,
-    pub content: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct AuthRegistryRequest {
-    pub input_path: String,
-    pub recursive: bool,
-    pub task_id: Option<String>,
-    pub batch_size: Option<usize>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct ConvertRequest {
-    pub input_paths: Vec<String>,
-    pub json_contents: Vec<NamedJsonContent>,
-    pub recursive: bool,
-    pub output_path: Option<String>,
-    pub chunk_size: Option<usize>,
-    pub output_prefix: Option<String>,
-    pub overwrite_existing: Option<bool>,
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ConvertSummary {
@@ -40,16 +16,6 @@ pub struct ConvertSummary {
     pub part_texts: Vec<NamedJsonContent>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct ReverseRequest {
-    pub input_path: Option<String>,
-    pub json_content: Option<String>,
-    pub output_dir: Option<String>,
-    pub batch_size: Option<usize>,
-    pub task_id: Option<String>,
-    pub overwrite_existing: Option<bool>,
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ReverseSummary {
     pub accounts: usize,
@@ -63,15 +29,6 @@ pub struct ReverseSummary {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct SplitRequest {
-    pub input_path: Option<String>,
-    pub json_content: Option<String>,
-    pub chunk_size: usize,
-    pub output_prefix: Option<String>,
-    pub overwrite_existing: Option<bool>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
 pub struct SplitSummary {
     pub accounts: usize,
     pub chunk_size: usize,
@@ -80,15 +37,8 @@ pub struct SplitSummary {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct PreviewSub2apiRequest {
-    pub input_path: Option<String>,
-    pub json_content: Option<String>,
-    pub chunk_size: usize,
-    pub output_prefix: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
 pub struct Sub2apiPreviewSummary {
+    pub prepared_task_id: Option<String>,
     pub accounts: usize,
     pub chunk_size: usize,
     pub estimated_parts: usize,
@@ -98,19 +48,12 @@ pub struct Sub2apiPreviewSummary {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct OutputConflictRequest {
-    pub task: String,
-    pub convert: Option<ConvertRequest>,
-    pub reverse: Option<ReverseRequest>,
-    pub split: Option<SplitRequest>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
 pub struct OutputConflictItem {
     pub path: String,
     pub source: String,
     pub exists: bool,
     pub duplicate_in_batch: bool,
+    pub overwritable: bool,
     pub message: String,
 }
 
@@ -125,19 +68,7 @@ pub struct OutputConflictSummary {
     pub source_contents: Option<usize>,
     pub duplicates_skipped: Option<usize>,
     pub skipped_invalid: Option<usize>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct InspectRequest {
-    pub input_paths: Vec<String>,
-    pub json_contents: Vec<NamedJsonContent>,
-    pub recursive: bool,
-    pub proxy: Option<String>,
-    pub timeout_secs: Option<u64>,
-    pub concurrency: Option<usize>,
-    pub threshold_percent: Option<f64>,
-    pub task_id: Option<String>,
-    pub batch_size: Option<usize>,
+    pub prepared_task_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -183,6 +114,18 @@ pub struct InspectSummary {
     pub counts: BTreeMap<String, usize>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct InspectResultPage {
+    pub task_id: String,
+    pub page: usize,
+    pub page_size: usize,
+    pub total: usize,
+    pub unfiltered_total: usize,
+    pub total_pages: usize,
+    pub counts: BTreeMap<String, usize>,
+    pub results: Vec<InspectResult>,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TaskProgressEvent {
     pub task_id: String,
@@ -201,12 +144,6 @@ pub struct InspectResultBatchEvent {
     pub counts: BTreeMap<String, usize>,
     pub results: Vec<InspectResult>,
     pub message: String,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct TrashMoveRequest {
-    pub paths: Vec<String>,
-    pub trash_dir: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

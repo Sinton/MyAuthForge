@@ -63,6 +63,26 @@ export type InspectRequest = {
   threshold_percent?: number | null;
   task_id?: string | null;
   batch_size?: number | null;
+  stream_results_only?: boolean | null;
+};
+
+export type InspectResultPageRequest = {
+  task_id: string;
+  page: number;
+  page_size: number;
+  process_filter?: ProcessFilter | null;
+  action_filter?: ActionFilter | null;
+};
+
+export type InspectResultPage = {
+  task_id: string;
+  page: number;
+  page_size: number;
+  total: number;
+  unfiltered_total: number;
+  total_pages: number;
+  counts: Record<string, number>;
+  results: InspectResult[];
 };
 
 export type TaskProgressEvent = {

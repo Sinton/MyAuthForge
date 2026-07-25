@@ -1,0 +1,463 @@
+/* Desktop client light skin overrides */
+.inspection-page {
+  gap: 10px;
+}
+
+.method-band,
+.run-band,
+.config-band,
+.results-band,
+.inspect-metrics,
+.inspect-card,
+.config-cell,
+.inspect-row-card,
+.run-progress-card,
+.pagination-bar,
+.registry-loaded-state,
+.empty-state,
+.raw-response-panel {
+  border-color: #dce2ea;
+  background: #fff;
+  box-shadow: none;
+}
+
+.method-band {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.method-pill {
+  min-height: 34px;
+  color: #0f8f5f;
+  background: rgba(23, 178, 106, 0.09);
+  border-color: rgba(23, 178, 106, 0.22);
+  border-radius: 9px;
+}
+
+.method-copy strong,
+.section-heading h2,
+.results-head h2,
+.config-cell strong,
+.account-cell strong,
+.empty-state strong,
+.registry-loaded-state strong,
+.run-progress-head strong,
+.pagination-actions strong {
+  color: #202733;
+}
+
+.method-copy span,
+.results-head p,
+.config-cell span,
+.config-cell small,
+.inspect-card span,
+.inspect-card small,
+.account-cell span,
+.account-cell small,
+.status-cell small,
+.quota-line small,
+.registry-loaded-state span,
+.empty-state,
+.empty-state span,
+.run-progress-meta,
+.pagination-bar {
+  color: #667085;
+}
+
+.run-band,
+.config-band,
+.results-band {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.run-state {
+  min-height: 30px;
+  padding: 6px 11px;
+  color: #0f8f5f;
+  background: rgba(23, 178, 106, 0.1);
+  border-color: rgba(23, 178, 106, 0.22);
+}
+
+.run-state.idle {
+  color: #b45309;
+  background: #fff8e7;
+  border-color: #f5d38b;
+}
+
+.soft-badge {
+  min-height: 30px;
+  color: #667085;
+  background: #eef2f6;
+}
+
+.warn-badge {
+  min-height: 30px;
+  color: #8a5200;
+  background: #fff8e7;
+}
+
+.config-cell {
+  min-height: 64px;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.inspect-metrics {
+  padding: 10px;
+  border-radius: 10px;
+  background: #f3f6f8;
+}
+
+.inspect-card,
+.inspect-card.cyan,
+.inspect-card.red,
+.inspect-card.amber,
+.inspect-card.green,
+.inspect-card.purple {
+  min-height: 86px;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.inspect-card.blue {
+  border-color: #c9ddf8;
+}
+
+.inspect-card.cyan {
+  border-color: #b9e5ed;
+}
+
+.inspect-card.red {
+  border-color: #f6c7ca;
+}
+
+.inspect-card.amber {
+  border-color: #f5d38b;
+}
+
+.inspect-card.green {
+  border-color: #b9e8cf;
+}
+
+.inspect-card.purple {
+  border-color: #d8cff9;
+}
+
+.inspect-card-icon,
+.inspect-card.cyan .inspect-card-icon,
+.inspect-card.red .inspect-card-icon,
+.inspect-card.amber .inspect-card-icon,
+.inspect-card.green .inspect-card-icon,
+.inspect-card.purple .inspect-card-icon {
+  background: #eef2f6;
+}
+
+.inspect-card strong {
+  color: #1769aa;
+}
+
+.inspect-card.cyan strong {
+  color: #0891b2;
+}
+
+.inspect-card.red strong {
+  color: #e5484d;
+}
+
+.inspect-card.amber strong {
+  color: #d97706;
+}
+
+.inspect-card.green strong {
+  color: #0f8f5f;
+}
+
+.inspect-card.purple strong {
+  color: #7c3aed;
+}
+
+.filter-row {
+  border-color: #dce2ea;
+  background: #f4f6f8;
+}
+
+.filter-label {
+  color: #667085;
+}
+
+.filter-chip {
+  color: #344054;
+}
+
+.filter-chip span {
+  color: #667085;
+  background: #fff;
+}
+
+.filter-chip.active {
+  color: #0f8f5f;
+  background: #fff;
+  border-color: rgba(23, 178, 106, 0.24);
+}
+
+.filter-chip.active span {
+  color: #0f8f5f;
+  background: rgba(23, 178, 106, 0.1);
+}
+
+.batch-action-button.muted {
+  color: #667085;
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.inspection-list-head {
+  color: #7b8492;
+  background: rgba(248, 249, 251, 0.96);
+}
+
+.inspection-list {
+  gap: 8px;
+}
+
+.inspect-row-card {
+  border-radius: 10px;
+  background: #fff;
+}
+
+.inspect-row-card:hover {
+  border-color: #c4ccd8;
+  background: #fbfcfd;
+}
+
+.inspect-row-card.invalidated,
+.inspect-row-card.expired,
+.inspect-row-card.deactivated,
+.inspect-row-card.error {
+  border-color: #f6c7ca;
+}
+
+.inspect-row-card.exhausted {
+  border-color: #f5d38b;
+}
+
+.account-cell strong {
+  font-size: 13px;
+}
+
+.account-cell code {
+  color: #344054;
+}
+
+.account-cell .account-reason.critical {
+  color: #c02d32;
+}
+
+.account-tags span,
+.provider-pill.codex,
+.provider-pill.openai,
+.provider-pill.unknown {
+  color: #344054;
+  background: #f3f6f9;
+  border-color: #dce2ea;
+}
+
+.account-tags .refresh-tag.success {
+  color: #0f6f4b;
+  background: #eefbf4;
+  border-color: #b9e8cf;
+}
+
+.account-tags .refresh-tag.failed,
+.diagnostic-tags span {
+  color: #a32328;
+  background: #fff0f0;
+  border-color: #f6c7ca;
+}
+
+.provider-pill.codex {
+  color: #1769aa;
+}
+
+.provider-pill.openai {
+  color: #0f8f5f;
+}
+
+.provider-pill.unknown {
+  color: #a32328;
+}
+
+.http-status {
+  color: #667085;
+  background: #eef2f6;
+}
+
+.http-status.ok {
+  color: #0f6f4b;
+  background: #eefbf4;
+}
+
+.http-status.error {
+  color: #a32328;
+  background: #fff0f0;
+}
+
+.pill.ready,
+.pill.available,
+.action-pill.keep,
+.action-pill.enable {
+  color: #0f6f4b;
+  background: #eefbf4;
+  border-color: #b9e8cf;
+}
+
+.pill.pending,
+.action-pill.pending,
+.action-pill.relogin {
+  color: #1769aa;
+  background: #f1f7ff;
+  border-color: #c9ddf8;
+}
+
+.pill.exhausted,
+.pill.disabled,
+.action-pill.disable {
+  color: #8a5200;
+  background: #fff8e7;
+  border-color: #f5d38b;
+}
+
+.pill.expired,
+.pill.invalidated,
+.pill.deactivated,
+.pill.invalid,
+.pill.duplicate,
+.pill.error,
+.action-pill.delete,
+.action-pill.review {
+  color: #a32328;
+  background: #fff0f0;
+  border-color: #f6c7ca;
+}
+
+.action-pill {
+  color: #344054;
+  background: #eef2f6;
+}
+
+.quota-line span,
+.quota-line-head strong {
+  color: #344054;
+}
+
+.quota-track {
+  background: #e6ebf1;
+}
+
+.quota-track span.high {
+  background: linear-gradient(90deg, #17b26a, #3ccb82);
+}
+
+.quota-track span.medium {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+
+.quota-track span.low {
+  background: linear-gradient(90deg, #e5484d, #ff7a7f);
+}
+
+.noop-action {
+  color: #667085;
+}
+
+.raw-response-panel {
+  background: #f8fafc;
+  border-radius: 9px;
+}
+
+.raw-response-panel summary {
+  color: #0f8f5f;
+}
+
+.raw-response-panel pre {
+  color: #344054;
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.registry-loaded-state,
+.empty-state {
+  background: #f8fafc;
+  border-radius: 10px;
+}
+
+.run-progress-card {
+  border-color: #c9ddf8;
+  border-radius: 9px;
+  background: #f1f7ff;
+}
+
+.run-progress-head {
+  color: #344054;
+}
+
+.run-progress-track {
+  background: #dceafe;
+}
+
+.run-progress-track span {
+  background: linear-gradient(90deg, #2f80ed, #17b26a);
+}
+
+.pagination-actions select,
+.pagination-actions button {
+  color: #344054;
+  background: #fff;
+  border-color: #dce2ea;
+}
+
+.result-readonly-badge,
+.result-recovery-notice,
+.result-recovery-loading {
+  color: #175cd3;
+  border-color: #c9ddf8;
+  background: #f1f7ff;
+}
+
+.result-recovery-error {
+  color: #a32328;
+  border-color: #f6c7ca;
+  background: #fff0f0;
+}
+
+.result-recovery-error span {
+  color: #c43238;
+}
+
+.result-recovery-error button {
+  color: #a32328;
+  border-color: #efb4b8;
+  background: #fff;
+}
+
+table,
+tbody tr,
+th {
+  background: #fff;
+}
+
+th,
+td {
+  color: #344054;
+  border-bottom-color: #e6ebf1;
+}
+
+th {
+  color: #667085;
+}
+
+tbody tr:hover {
+  background: #f8fafc;
+}

@@ -1,4 +1,4 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { listenWebviewDragDrop } from "../../api/webview";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -43,26 +43,25 @@ export function FileDropZone({
     let unlisten: (() => void) | undefined;
 
     try {
-      void getCurrentWebview()
-        .onDragDropEvent((event) => {
-          if (disposed) return;
-          const element = rootRef.current;
-          const payload = event.payload;
+      void listenWebviewDragDrop((event) => {
+        if (disposed) return;
+        const element = rootRef.current;
+        const payload = event.payload;
 
-          if (!element || disabledRef.current || payload.type === "leave") {
-            setDragActive(false);
-            return;
-          }
-
-          const inside = pointInsideElement(element, payload.position);
-          if (payload.type === "enter" || payload.type === "over") {
-            setDragActive(inside);
-            return;
-          }
-
+        if (!element || disabledRef.current || payload.type === "leave") {
           setDragActive(false);
-          if (inside && payload.paths.length > 0) dropHandlerRef.current(payload.paths);
-        })
+          return;
+        }
+
+        const inside = pointInsideElement(element, payload.position);
+        if (payload.type === "enter" || payload.type === "over") {
+          setDragActive(inside);
+          return;
+        }
+
+        setDragActive(false);
+        if (inside && payload.paths.length > 0) dropHandlerRef.current(payload.paths);
+      })
         .then((cleanup) => {
           if (disposed) cleanup();
           else unlisten = cleanup;

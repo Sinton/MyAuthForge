@@ -14,5 +14,7 @@ export { ResultCard } from "./ResultCard";
 export { ScenarioCard } from "./ScenarioCard";
 export { Switch } from "./Switch";
 export { TaskRunningBanner } from "./TaskRunningBanner";
+export { TaskProgressCard } from "./TaskProgressCard";
+export { TaskRecoveryCard } from "./TaskRecoveryCard";
 export { TaskResultCard, type TaskMetricItem } from "./TaskResultCard";
 export { WorkflowActionBar } from "./WorkflowActionBar";

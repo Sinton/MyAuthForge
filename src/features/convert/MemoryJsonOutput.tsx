@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Clipboard, FileJson } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ResultCard } from "../../components/ui";
+import { useClipboardFeedback } from "../../hooks/useClipboardFeedback";
 import type { NamedJsonContent } from "../../types";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -46,26 +47,15 @@ export function MemoryJsonOutput({ files, title = "页面 JSON" }: { files: Name
 }
 
 function MemoryJsonItem({ file }: { file: NamedJsonContent }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useClipboardFeedback();
   const parsed = parseJson(file.content);
-
-  const copy = async () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(file.content);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
     <article className="memory-json-item">
       <div className="memory-json-item-head">
         <span><FileJson size={15} /></span>
         <strong>{file.name}</strong>
-        <button type="button" className="secondary compact" onClick={copy}>
+        <button type="button" className="secondary compact" onClick={() => void copy(file.content)}>
           <Clipboard size={14} />
           {copied ? "已复制" : "复制"}
         </button>

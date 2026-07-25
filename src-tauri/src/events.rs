@@ -1,6 +1,7 @@
-use crate::{InspectResultBatchEvent, TaskProgressEvent};
+use crate::tasks::TASK_UPDATED_EVENT;
+use crate::{InspectResultBatchEvent, TaskManager, TaskProgressEvent};
 use chrono::Utc;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 const DEFAULT_AUTH_REGISTRY_BATCH_SIZE: usize = 50;
 const MAX_AUTH_REGISTRY_BATCH_SIZE: usize = 500;
@@ -10,6 +11,10 @@ pub(crate) const AUTH_REGISTRY_PROGRESS_EVENT: &str = "auth-registry-progress";
 pub(crate) const INSPECT_PROGRESS_EVENT: &str = "inspect-progress";
 pub(crate) const INSPECT_RESULT_BATCH_EVENT: &str = "inspect-result-batch";
 pub(crate) const REVERSE_PROGRESS_EVENT: &str = "reverse-progress";
+pub(crate) const CONVERT_PROGRESS_EVENT: &str = "convert-progress";
+pub(crate) const SPLIT_PROGRESS_EVENT: &str = "split-progress";
+pub(crate) const PREFLIGHT_PROGRESS_EVENT: &str = "preflight-progress";
+pub(crate) const PREVIEW_PROGRESS_EVENT: &str = "preview-progress";
 
 pub(crate) fn task_id_or_default(task_id: &Option<String>, fallback: &str) -> String {
     task_id
@@ -38,6 +43,11 @@ pub(crate) fn emit_task_progress(
     payload: TaskProgressEvent,
 ) {
     if let Some(app) = app {
+        if let Some(tasks) = app.try_state::<TaskManager>() {
+            if let Some(snapshot) = tasks.update_progress(&payload) {
+                let _ = app.emit(TASK_UPDATED_EVENT, snapshot);
+            }
+        }
         let _ = app.emit(event_name, payload);
     }
 }

@@ -1,5 +1,5 @@
-use crate::AUTH_CLAIM_KEY;
-use anyhow::{anyhow, Result};
+use crate::{DomainError, AUTH_CLAIM_KEY};
+use anyhow::Result;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use chrono::{DateTime, TimeZone, Utc};
@@ -9,9 +9,16 @@ pub(crate) fn decode_jwt_payload(token: &str) -> Result<Value> {
     let payload = token
         .split('.')
         .nth(1)
-        .ok_or_else(|| anyhow!("JWT 格式非法"))?;
-    let decoded = URL_SAFE_NO_PAD.decode(payload)?;
-    Ok(serde_json::from_slice(&decoded)?)
+        .ok_or_else(|| DomainError::validation("invalid_jwt", "JWT 格式非法"))?;
+    let decoded = URL_SAFE_NO_PAD.decode(payload).map_err(|error| {
+        DomainError::validation("invalid_jwt_payload", "JWT payload 不是有效的 Base64URL")
+            .with_source(error)
+    })?;
+    serde_json::from_slice(&decoded).map_err(|error| {
+        DomainError::validation("invalid_jwt_claims", "JWT payload 不是有效 JSON")
+            .with_source(error)
+            .into()
+    })
 }
 
 pub(crate) fn parse_expiry_time(value: &str) -> Result<DateTime<Utc>> {
@@ -34,7 +41,11 @@ pub(crate) fn parse_expiry_time(value: &str) -> Result<DateTime<Utc>> {
             return Ok(parsed);
         }
     }
-    Err(anyhow!("不支持的时间格式: {value}"))
+    Err(DomainError::validation(
+        "unsupported_time_format",
+        format!("不支持的时间格式: {value}"),
+    )
+    .into())
 }
 
 pub(crate) fn non_empty(value: String) -> Option<String> {
