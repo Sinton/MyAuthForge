@@ -43,6 +43,7 @@ export type {
   TrashMoveSummary,
 } from "./inspect";
 export type { TabId } from "./navigation";
+export type { ProtocolManifest } from "./protocol";
 export type { TaskKind, TaskOutcome, TaskSnapshot, TaskStatus } from "./task";
 export type {
   DetectedJsonKind,

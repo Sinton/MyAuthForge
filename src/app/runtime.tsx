@@ -5,6 +5,7 @@ import type { AppendLog, AppLogEntry, LogScope, RunTask, SharedSourceState, TabI
 import { APP_TABS, type AppTabDefinition } from "./tabs";
 import { compactPath, sourceKindLabel } from "./sourceDisplay";
 import { useBackendTasks } from "./useBackendTasks";
+import { useProtocolGuard } from "./useProtocolGuard";
 import { clientStorage } from "../platform/client";
 
 const WORKFLOW_DISMISSED_STORAGE_KEY = "sub2api.workflow.dismissed";
@@ -31,6 +32,7 @@ type AppRuntimeValue = {
 const AppRuntimeContext = createContext<AppRuntimeValue | null>(null);
 
 export function AppRuntimeProvider({ children }: { children: ReactNode }) {
+  const protocolError = useProtocolGuard();
   const [tab, setTab] = useState<TabId>("inspect");
   const [localBusy, setLocalBusy] = useState(false);
   const busyRef = useRef(false);
@@ -120,6 +122,8 @@ export function AppRuntimeProvider({ children }: { children: ReactNode }) {
     tab,
     visibleLog,
   ]);
+
+  if (protocolError) throw protocolError;
 
   return (
     <AppRuntimeContext.Provider

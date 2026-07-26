@@ -14,6 +14,7 @@ import type {
   OutputConflictRequest,
   OutputConflictSummary,
   PreviewSub2apiRequest,
+  ProtocolManifest,
   ReverseRequest,
   ReverseSummary,
   SplitRequest,
@@ -24,6 +25,10 @@ import type {
   TrashMoveRequest,
   TrashMoveSummary,
 } from "../types";
+
+export function getProtocolManifest() {
+  return invokeCommand<ProtocolManifest>(TAURI_COMMAND.getProtocolManifest, {});
+}
 
 export function loadAuthDirectory(request: AuthRegistryRequest) {
   return invokeCommand<InspectSummary>(TAURI_COMMAND.loadAuthDirectory, { request });
