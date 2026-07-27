@@ -14,20 +14,22 @@ mod models;
 mod output_writer;
 mod prepared;
 mod protocol;
+mod protocol_manifest;
 mod tasks;
 mod token_utils;
 mod transaction;
 
 use commands::{
     cancel_task, check_output_conflicts, convert_to_sub2api, get_inspect_result_page,
-    get_task_status, inspect_codex_accounts, list_tasks, load_auth_directory,
-    move_auth_files_to_trash, preview_sub2api, split_sub2api, sub2api_to_cpa,
+    get_protocol_manifest, get_task_status, inspect_codex_accounts, list_tasks,
+    load_auth_directory, move_auth_files_to_trash, preview_sub2api, split_sub2api, sub2api_to_cpa,
 };
 pub use errors::*;
 pub use inspect_cache::InspectResultCache;
 pub use models::*;
 pub use prepared::PreparedTaskManager;
 pub use protocol::*;
+pub use protocol_manifest::ProtocolManifest;
 pub use tasks::*;
 use tauri::Manager;
 
@@ -70,6 +72,7 @@ pub fn run() {
             cancel_task,
             get_task_status,
             list_tasks,
+            get_protocol_manifest,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
