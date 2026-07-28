@@ -1,7 +1,7 @@
-import type { InspectResultBatchEvent, InspectTaskProgress, TaskProgressEvent } from "../../types";
+import type { InspectTaskProgress, TaskProgressEvent } from "../../types";
 
 export const AUTH_REGISTRY_BATCH_SIZE = 50;
-export const INSPECT_RESULT_BATCH_SIZE = 1;
+export const INSPECT_CACHE_BATCH_SIZE = 50;
 const PROGRESS_THROTTLE_MS = 150;
 
 export function createInspectTaskId(prefix: string) {
@@ -56,15 +56,4 @@ export function createProgressHandler(
   };
 
   return { push, flush, dispose };
-}
-
-export function batchToProgress(event: InspectResultBatchEvent): TaskProgressEvent {
-  return {
-    task_id: event.task_id,
-    phase: "inspecting",
-    processed: event.processed,
-    total: event.total,
-    counts: event.counts,
-    message: event.message,
-  };
 }

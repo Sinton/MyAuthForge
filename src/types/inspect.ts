@@ -64,6 +64,7 @@ export type InspectRequest = {
   task_id?: string | null;
   batch_size?: number | null;
   stream_results_only?: boolean | null;
+  emit_result_batches?: boolean | null;
 };
 
 export type InspectResultPageRequest = {

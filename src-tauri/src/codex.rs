@@ -150,6 +150,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
 
     let total = preflight_results.len() + tokens.len();
     let collect_results = !request.stream_results_only.unwrap_or(false) || app.is_none();
+    let emit_result_batches = request.emit_result_batches.unwrap_or(true);
     let mut counts = BTreeMap::new();
     let mut processed = 0usize;
     let mut results = Vec::new();
@@ -180,17 +181,19 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
         if let Some(cache) = result_cache {
             cache.append(&task_id, &batch)?;
         }
-        emit_inspect_result_batch(
-            app,
-            InspectResultBatchEvent {
-                task_id: task_id.clone(),
-                processed,
-                total,
-                counts: counts.clone(),
-                results: batch,
-                message: format!("已完成预检 {processed}/{total} 个账号"),
-            },
-        );
+        if emit_result_batches {
+            emit_inspect_result_batch(
+                app,
+                InspectResultBatchEvent {
+                    task_id: task_id.clone(),
+                    processed,
+                    total,
+                    counts: counts.clone(),
+                    results: batch,
+                    message: format!("已完成预检 {processed}/{total} 个账号"),
+                },
+            );
+        }
         emit_task_progress(
             app,
             INSPECT_PROGRESS_EVENT,
@@ -245,11 +248,45 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
             results.push(result.clone());
         }
         batch.push(result);
+        emit_task_progress(
+            app,
+            INSPECT_PROGRESS_EVENT,
+            TaskProgressEvent {
+                task_id: task_id.clone(),
+                phase: "inspecting".into(),
+                processed,
+                total,
+                counts: counts.clone(),
+                message: format!("已完成 {processed}/{total} 个账号"),
+            },
+        );
         if batch.len() >= batch_size {
             let completed_batch = std::mem::take(&mut batch);
             if let Some(cache) = result_cache {
                 cache.append(&task_id, &completed_batch)?;
             }
+            if emit_result_batches {
+                emit_inspect_result_batch(
+                    app,
+                    InspectResultBatchEvent {
+                        task_id: task_id.clone(),
+                        processed,
+                        total,
+                        counts: counts.clone(),
+                        results: completed_batch,
+                        message: format!("已巡检 {processed}/{total} 个账号"),
+                    },
+                );
+            }
+        }
+    }
+
+    if !batch.is_empty() {
+        let completed_batch = std::mem::take(&mut batch);
+        if let Some(cache) = result_cache {
+            cache.append(&task_id, &completed_batch)?;
+        }
+        if emit_result_batches {
             emit_inspect_result_batch(
                 app,
                 InspectResultBatchEvent {
@@ -261,37 +298,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
                     message: format!("已巡检 {processed}/{total} 个账号"),
                 },
             );
-            emit_task_progress(
-                app,
-                INSPECT_PROGRESS_EVENT,
-                TaskProgressEvent {
-                    task_id: task_id.clone(),
-                    phase: "inspecting".into(),
-                    processed,
-                    total,
-                    counts: counts.clone(),
-                    message: format!("已完成 {processed}/{total} 个账号"),
-                },
-            );
         }
-    }
-
-    if !batch.is_empty() {
-        let completed_batch = std::mem::take(&mut batch);
-        if let Some(cache) = result_cache {
-            cache.append(&task_id, &completed_batch)?;
-        }
-        emit_inspect_result_batch(
-            app,
-            InspectResultBatchEvent {
-                task_id: task_id.clone(),
-                processed,
-                total,
-                counts: counts.clone(),
-                results: completed_batch,
-                message: format!("已巡检 {processed}/{total} 个账号"),
-            },
-        );
     }
 
     emit_task_progress(

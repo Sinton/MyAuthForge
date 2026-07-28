@@ -7,7 +7,6 @@ import {
   inspectCodexAccounts,
   listenAuthRegistryProgress,
   listenInspectProgress,
-  listenInspectResultBatch,
   loadAuthDirectory,
   moveAuthFilesToTrash,
 } from "../../api/tauri";
@@ -27,17 +26,14 @@ import type {
 import {
   appendAnomalyLogs,
   authRegistryLogDetail,
-  countAnomalies,
   countReadyForInspection,
   errorToInspectLogDetail,
   inspectionLogDetail,
-  isInspectAnomaly,
 } from "./inspectLogging";
 import { persistInspectProxy, readStoredInspectProxy } from "./inspectPreferences";
 import {
   AUTH_REGISTRY_BATCH_SIZE,
-  INSPECT_RESULT_BATCH_SIZE,
-  batchToProgress,
+  INSPECT_CACHE_BATCH_SIZE,
   createInspectTaskId,
   createProgressHandler,
   initialInspectProgress,
@@ -63,7 +59,6 @@ type UseInspectControllerOptions = {
 export function useInspectController({ runTask, busy, appendLog, sharedSource, backendTasks }: UseInspectControllerOptions) {
   const [state, dispatch] = useReducer(inspectReducer, readStoredInspectProxy(), createInitialInspectState);
   const currentTaskIdRef = useRef("");
-  const inspectAnomalyResultsRef = useRef<InspectResult[]>([]);
   const appliedSharedSourceRef = useRef(0);
   const recoveredTaskIdRef = useRef("");
   const handledCompletedTaskRef = useRef("");
@@ -210,20 +205,11 @@ export function useInspectController({ runTask, busy, appendLog, sharedSource, b
     const taskId = createInspectTaskId("inspect");
     currentTaskIdRef.current = taskId;
     recoveredTaskIdRef.current = "";
-    inspectAnomalyResultsRef.current = [];
     dispatch({ type: "inspectStarted", progress: initialInspectProgress(taskId) });
     const progressHandler = createProgressHandler(taskId, "inspect", (progress) => dispatch({ type: "progressUpdated", progress }));
     const unlistenProgress = await listenInspectProgress((event) => {
       if (event.task_id !== currentTaskIdRef.current) return;
       progressHandler.push(event);
-    });
-    const unlistenBatch = await listenInspectResultBatch((event) => {
-      if (event.task_id !== currentTaskIdRef.current) return;
-      if (inspectAnomalyResultsRef.current.length < 50) {
-        const remaining = 50 - inspectAnomalyResultsRef.current.length;
-        inspectAnomalyResultsRef.current.push(...event.results.filter(isInspectAnomaly).slice(0, remaining));
-      }
-      progressHandler.push(batchToProgress(event));
     });
     let summary: InspectSummary | undefined;
     try {
@@ -239,8 +225,9 @@ export function useInspectController({ runTask, busy, appendLog, sharedSource, b
             concurrency: state.concurrency,
             threshold_percent: state.threshold,
             task_id: taskId,
-            batch_size: INSPECT_RESULT_BATCH_SIZE,
+            batch_size: INSPECT_CACHE_BATCH_SIZE,
             stream_results_only: true,
+            emit_result_batches: false,
           }),
         "inspect",
       );
@@ -252,7 +239,6 @@ export function useInspectController({ runTask, busy, appendLog, sharedSource, b
     } finally {
       progressHandler.dispose();
       unlistenProgress();
-      unlistenBatch();
       if (currentTaskIdRef.current === taskId) currentTaskIdRef.current = "";
     }
     if (summary) {
@@ -266,11 +252,18 @@ export function useInspectController({ runTask, busy, appendLog, sharedSource, b
         readOnly: false,
       });
       appendLog(`巡检结果汇总：${completedSummary.total} 个账号，需处理 ${buildInspectionMetrics(completedSummary).needsAction} 个。`, "success", inspectionLogDetail(completedSummary), "inspect");
-      appendAnomalyLogs(
-        { ...completedSummary, results: inspectAnomalyResultsRef.current },
-        appendLog,
-        countAnomalies(completedSummary),
-      );
+      try {
+        const anomalyPage = await getInspectResultPage({
+          task_id: taskId,
+          page: 1,
+          page_size: 50,
+          process_filter: "needs",
+          action_filter: "all",
+        });
+        appendAnomalyLogs({ ...completedSummary, results: anomalyPage.results }, appendLog, anomalyPage.total);
+      } catch (error) {
+        appendLog("异常账号日志摘要读取失败，巡检结果分页不受影响。", "warning", errorToInspectLogDetail(error, { task_id: taskId }), "inspect");
+      }
     } else {
       dispatch({ type: "inspectFailed" });
     }
