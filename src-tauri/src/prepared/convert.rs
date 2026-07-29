@@ -1,4 +1,4 @@
-use super::io::{create_spool_path, open_spool, write_spool_value};
+use super::io::{create_spool_path, EncryptedSpoolWriter};
 use super::types::{PreparedKind, PreparedTask};
 use crate::auth::{parse_source_files_for_sub2api, parse_token_json_for_sub2api};
 use crate::events::{emit_task_progress, task_id_or_default};
@@ -11,7 +11,6 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{BufWriter, Write};
 use tauri::AppHandle;
 
 const PREPARE_FILE_BATCH_SIZE: usize = 256;
@@ -34,7 +33,7 @@ pub(crate) fn prepare_convert_source(
     ensure_task_active(cancellation)?;
     let fingerprint = convert_source_fingerprint(request);
     let spool_path = create_spool_path("convert", fingerprint)?;
-    let mut writer = BufWriter::new(open_spool(&spool_path)?);
+    let mut writer = EncryptedSpoolWriter::create(&spool_path)?;
     let source_files = collect_json_files(&request.input_paths, request.recursive)?;
     let source_files_len = source_files.len();
     let total = source_files_len + request.json_contents.len();
@@ -68,7 +67,7 @@ pub(crate) fn prepare_convert_source(
                 ensure_task_active(cancellation)?;
                 match parsed {
                     Ok(parsed) if seen.insert(parsed.email.to_ascii_lowercase()) => {
-                        write_spool_value(&mut writer, &parsed.account)?;
+                        writer.write_value(&parsed.account)?;
                         accounts += 1;
                     }
                     Ok(_) => duplicates_skipped += 1,
@@ -101,7 +100,7 @@ pub(crate) fn prepare_convert_source(
             ensure_task_active(cancellation)?;
             match parse_token_json_for_sub2api(&item.content, &item.name, now) {
                 Ok(parsed) if seen.insert(parsed.email.to_ascii_lowercase()) => {
-                    write_spool_value(&mut writer, &parsed.account)?;
+                    writer.write_value(&parsed.account)?;
                     accounts += 1;
                 }
                 Ok(_) => duplicates_skipped += 1,
@@ -124,20 +123,22 @@ pub(crate) fn prepare_convert_source(
                 },
             );
         }
-        writer.flush()?;
         Ok(())
     })();
 
     if let Err(error) = result {
+        drop(writer);
         let _ = fs::remove_file(&spool_path);
         return Err(error);
     }
 
+    let spool_cipher = writer.finish()?;
     Ok(PreparedTask {
         id: String::new(),
         kind: PreparedKind::Convert,
         fingerprint,
         spool_path,
+        spool_cipher,
         accounts,
         proxies: Value::Array(Vec::new()),
         source_files: source_files_len,

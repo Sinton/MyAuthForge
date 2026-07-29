@@ -172,7 +172,7 @@ fn cleanup_stale_spools() {
         if stale
             && path
                 .extension()
-                .is_some_and(|extension| extension == "ndjson")
+                .is_some_and(|extension| extension == "s2fcache" || extension == "ndjson")
         {
             let _ = fs::remove_file(path);
         }

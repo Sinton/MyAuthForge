@@ -1,4 +1,4 @@
-use super::io::{create_spool_path, open_spool, write_spool_value};
+use super::io::{create_spool_path, EncryptedSpoolWriter};
 use super::stream::stream_sub2api;
 use super::types::{PreparedKind, PreparedTask};
 use crate::events::emit_task_progress;
@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{BufReader, BufWriter, Cursor, Write};
+use std::io::{BufReader, Cursor};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -26,7 +26,7 @@ pub(crate) fn prepare_sub2api_source(
     ensure_task_active(cancellation)?;
     let fingerprint = single_source_fingerprint(input_path, json_content);
     let spool_path = create_spool_path("sub2api", fingerprint)?;
-    let mut writer = BufWriter::new(open_spool(&spool_path)?);
+    let mut writer = EncryptedSpoolWriter::create(&spool_path)?;
     let source = if json_content.is_some_and(|value| !value.trim().is_empty()) {
         "inline"
     } else if input_path.is_some_and(|value| !value.trim().is_empty()) {
@@ -50,7 +50,7 @@ pub(crate) fn prepare_sub2api_source(
             if email.is_none_or(|value| value.trim().is_empty()) {
                 skipped_invalid += 1;
             }
-            write_spool_value(&mut writer, &account)?;
+            writer.write_value(&account)?;
             accounts += 1;
             if last_emit.elapsed() >= Duration::from_millis(100) {
                 emit_sub2api_prepare_progress(app, event_name, task_id, accounts, skipped_invalid);
@@ -77,11 +77,12 @@ pub(crate) fn prepare_sub2api_source(
     let proxies = match parsed {
         Ok(proxies) => proxies,
         Err(error) => {
+            drop(writer);
             let _ = fs::remove_file(&spool_path);
             return Err(error);
         }
     };
-    writer.flush()?;
+    let spool_cipher = writer.finish()?;
     emit_sub2api_prepare_progress(app, event_name, task_id, accounts, skipped_invalid);
 
     Ok(PreparedTask {
@@ -89,6 +90,7 @@ pub(crate) fn prepare_sub2api_source(
         kind: PreparedKind::Sub2api,
         fingerprint,
         spool_path,
+        spool_cipher,
         accounts,
         proxies,
         source_files: usize::from(source == "file"),

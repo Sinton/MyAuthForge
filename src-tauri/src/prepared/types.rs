@@ -1,8 +1,7 @@
-use crate::DomainError;
+use super::io::{for_each_spool_value, SpoolCipher};
 use anyhow::Result;
 use serde_json::Value;
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::fs;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +16,7 @@ pub(crate) struct PreparedTask {
     pub(crate) kind: PreparedKind,
     pub(crate) fingerprint: u64,
     pub(crate) spool_path: PathBuf,
+    pub(super) spool_cipher: SpoolCipher,
     pub(crate) accounts: usize,
     pub(crate) proxies: Value,
     pub(crate) source_files: usize,
@@ -27,30 +27,20 @@ pub(crate) struct PreparedTask {
 }
 
 impl PreparedTask {
-    pub(crate) fn for_each_account<F>(&self, mut handler: F) -> Result<()>
+    pub(crate) fn for_each_account<F>(&self, handler: F) -> Result<()>
     where
         F: FnMut(usize, Value) -> Result<()>,
     {
-        let reader = BufReader::new(File::open(&self.spool_path).map_err(|error| {
-            DomainError::io(
-                "prepared_cache_read_failed",
-                format!("无法读取预处理数据: {}", self.spool_path.display()),
+        let records = for_each_spool_value(&self.spool_path, &self.spool_cipher, handler)?;
+        if records != self.accounts {
+            return Err(crate::DomainError::internal(
+                "prepared_cache_record_count_mismatch",
+                format!(
+                    "预处理缓存账号数量不一致: 预期 {}，实际 {records}",
+                    self.accounts
+                ),
             )
-            .with_source(error)
-        })?);
-        for (index, line) in reader.lines().enumerate() {
-            let line = line?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let account = serde_json::from_str(&line).map_err(|error| {
-                DomainError::internal(
-                    "prepared_cache_corrupted",
-                    format!("预处理账号数据损坏: 第 {} 条", index + 1),
-                )
-                .with_source(error)
-            })?;
-            handler(index, account)?;
+            .into());
         }
         Ok(())
     }
