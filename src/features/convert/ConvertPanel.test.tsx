@@ -73,10 +73,12 @@ describe("ConvertPanel", () => {
           checked_paths: 0,
           conflicts: [],
           accounts: 98,
+          estimated_parts: null,
           source_files: 105,
           source_contents: 0,
           duplicates_skipped: 2,
           skipped_invalid: 5,
+          prepared_task_id: null,
         }}
       />,
     );

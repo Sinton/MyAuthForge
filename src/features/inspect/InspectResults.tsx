@@ -1,8 +1,10 @@
 import { ListFilter, Trash2 } from "lucide-react";
 import clsx from "clsx";
-import { FilterButton } from "../../components/ui";
+import { useState } from "react";
+import { DropdownButton, FilterButton } from "../../components/ui";
 import { recommendationFor } from "../../lib/inspectRules";
-import type { AppendLog, InspectResult } from "../../types";
+import type { AppendLog, InspectBulkPreview, InspectResult } from "../../types";
+import { InspectBulkConfirmDialog } from "./InspectBulkConfirmDialog";
 import type { InspectController } from "./useInspectController";
 import { InspectTable } from "./InspectTable";
 
@@ -12,6 +14,8 @@ type InspectResultsProps = {
 };
 
 export function InspectResults({ controller, appendLog }: InspectResultsProps) {
+  const [bulkPreview, setBulkPreview] = useState<{ preview: InspectBulkPreview; label: string } | null>(null);
+  const [previewingAction, setPreviewingAction] = useState<"relogin" | "delete" | null>(null);
   const { state, metrics, sorted, paged, filteredTotal, currentPage, totalPages, serverPaged } = controller;
   const summary = state.summary;
   const isInspecting = state.phase === "inspecting";
@@ -22,6 +26,18 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
   const reloginItems = bulkSource.filter((item) => recommendationFor(item).key === "relogin");
   const deleteItems = bulkSource.filter((item) => recommendationFor(item).key === "delete");
   const bulkLabel = serverPaged ? "本页" : "";
+
+  const openBulkPreview = async (action: "relogin" | "delete", label: string) => {
+    setPreviewingAction(action);
+    const preview = await controller.previewBulkMove(action);
+    setPreviewingAction(null);
+    if (!preview) return;
+    if (preview.movable_files === 0) {
+      appendLog(`${label}：没有可移动的认证 JSON 文件。`, "warning", preview, "inspect");
+      return;
+    }
+    setBulkPreview({ preview, label });
+  };
 
   return (
     <section className="results-band">
@@ -44,18 +60,43 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
             <button
               className={clsx("batch-action-button", reloginItems.length > 0 ? "danger" : "muted")}
               disabled={state.resultReadOnly || state.movingToTrash || reloginItems.length === 0}
-              onClick={() => controller.moveItemsToTrash(reloginItems, `删除${bulkLabel}需重新登录账号`)}
+              onClick={() => controller.moveItemsToTrash(reloginItems, `移动${bulkLabel}需重新登录账号`)}
             >
               <Trash2 size={16} />
-              删除{bulkLabel}需重新登录账号 {serverPaged ? reloginItems.length : metrics.relogin}
+              移动{bulkLabel}需重新登录账号 {serverPaged ? reloginItems.length : metrics.relogin}
             </button>
             <button
               className={clsx("batch-action-button", deleteItems.length > 0 ? "danger" : "muted")}
               disabled={state.resultReadOnly || state.movingToTrash || deleteItems.length === 0}
-              onClick={() => controller.moveItemsToTrash(deleteItems, `执行${bulkLabel}建议删除操作`)}
+              onClick={() => controller.moveItemsToTrash(deleteItems, `移动${bulkLabel}建议删除账号`)}
             >
-              {deleteItems.length > 0 ? `执行${bulkLabel}建议操作 ${deleteItems.length}` : "无可执行建议"}
+              {deleteItems.length > 0 ? `移动${bulkLabel}建议删除 ${deleteItems.length}` : "本页无建议删除"}
             </button>
+            {serverPaged && (
+              <DropdownButton
+                label={previewingAction ? "正在计算范围…" : "全部结果操作"}
+                icon={<Trash2 size={16} />}
+                disabled={state.resultReadOnly || state.movingToTrash || previewingAction !== null}
+                items={[
+                  {
+                    key: "all-relogin",
+                    label: `移动全部需重新登录账号 (${metrics.relogin})`,
+                    description: "先由后端计算精确文件数，再二次确认",
+                    tone: "danger",
+                    disabled: metrics.relogin === 0,
+                    onSelect: () => openBulkPreview("relogin", "移动全部需重新登录账号"),
+                  },
+                  {
+                    key: "all-delete",
+                    label: `移动全部建议删除账号 (${metrics.delete})`,
+                    description: "只处理本次巡检中明确建议删除的结果",
+                    tone: "danger",
+                    disabled: metrics.delete === 0,
+                    onSelect: () => openBulkPreview("delete", "移动全部建议删除账号"),
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -134,6 +175,16 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
           <span>选择文件夹或单个 JSON 文件后会自动加载账号文件；随后再开始本机巡检。</span>
         </div>
       )}
+      <InspectBulkConfirmDialog
+        preview={bulkPreview?.preview ?? null}
+        label={bulkPreview?.label ?? "批量移动认证文件"}
+        busy={state.movingToTrash}
+        onCancel={() => setBulkPreview(null)}
+        onConfirm={() => {
+          if (!bulkPreview) return;
+          void controller.moveBulkSelectionToTrash(bulkPreview.preview, bulkPreview.label).finally(() => setBulkPreview(null));
+        }}
+      />
     </section>
   );
 }

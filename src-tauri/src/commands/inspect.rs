@@ -1,10 +1,12 @@
 use super::outcomes::inspect_outcome;
+use crate::auth_registry::inner_move_auth_files_to_trash;
 use crate::codex::inner_inspect_codex_accounts_with_cancellation;
 use crate::command_runner::{run_blocking_command, run_managed_async};
 use crate::events::task_id_or_default;
 use crate::{
-    CommandResult, InspectRequest, InspectResultCache, InspectResultPage, InspectResultPageRequest,
-    InspectSummary, TaskKind, TaskManager,
+    CommandResult, InspectBulkMoveRequest, InspectBulkPreview, InspectBulkPreviewRequest,
+    InspectRequest, InspectResultCache, InspectResultPage, InspectResultPageRequest,
+    InspectSummary, TaskKind, TaskManager, TrashMoveRequest, TrashMoveSummary,
 };
 use tauri::{AppHandle, State};
 
@@ -60,4 +62,32 @@ pub(crate) async fn get_inspect_result_page(
 ) -> CommandResult<InspectResultPage> {
     let cache = result_cache.inner().clone();
     run_blocking_command("读取巡检结果", move || cache.page(request)).await
+}
+
+#[tauri::command]
+pub(crate) async fn preview_inspect_bulk_move(
+    result_cache: State<'_, InspectResultCache>,
+    request: InspectBulkPreviewRequest,
+) -> CommandResult<InspectBulkPreview> {
+    let cache = result_cache.inner().clone();
+    run_blocking_command("预览巡检批量操作", move || {
+        cache.preview_bulk_move(request)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn move_inspect_results_to_trash(
+    result_cache: State<'_, InspectResultCache>,
+    request: InspectBulkMoveRequest,
+) -> CommandResult<TrashMoveSummary> {
+    let cache = result_cache.inner().clone();
+    run_blocking_command("批量移动巡检结果", move || {
+        let paths = cache.bulk_move_paths(&request)?;
+        inner_move_auth_files_to_trash(TrashMoveRequest {
+            paths,
+            trash_dir: request.trash_dir,
+        })
+    })
+    .await
 }

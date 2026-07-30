@@ -1,5 +1,1 @@
-export type NamedJsonContent = {
-  name: string;
-  content: string;
-};
-
+export type { NamedJsonContent } from "../generated/tauri-contract";

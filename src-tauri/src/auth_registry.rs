@@ -2,7 +2,8 @@ use crate::auth::{
     auth_record_from_value, duplicate_key, duplicate_status_message, file_info, invalid_auth_record,
 };
 use crate::events::{
-    auth_registry_batch_size, emit_task_progress, task_id_or_default, AUTH_REGISTRY_PROGRESS_EVENT,
+    auth_registry_batch_size, emit_task_progress, observe_task_workload, task_id_or_default,
+    AUTH_REGISTRY_PROGRESS_EVENT,
 };
 use crate::filesystem::{collect_json_files, is_json_file, unique_trash_destination};
 use crate::tasks::ensure_task_active;
@@ -59,11 +60,19 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
             total,
             counts: counts.clone(),
             message: format!("准备加载 {total} 个认证 JSON"),
+            performance: None,
         },
     );
 
     for chunk in source_files.chunks(batch_size) {
         ensure_task_active(cancellation)?;
+        let active = chunk.len().min(AUTH_REGISTRY_PARSE_CONCURRENCY);
+        observe_task_workload(
+            app,
+            &task_id,
+            active,
+            total.saturating_sub(processed + active),
+        );
         let entries = parse_auth_registry_entries_chunk(chunk.to_vec(), now, false).await?;
         ensure_task_active(cancellation)?;
         for mut entry in entries {
@@ -83,6 +92,7 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
                 total,
                 counts: counts.clone(),
                 message: format!("已加载 {processed}/{total} 个认证 JSON"),
+                performance: None,
             },
         );
     }
@@ -97,6 +107,7 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
             total,
             counts: counts.clone(),
             message: format!("本地 Auth Registry 已加载：{total} 个认证文件"),
+            performance: None,
         },
     );
 

@@ -9,6 +9,13 @@ describe("OverwriteConfirmDialog", () => {
         summary={{
           task: "split_sub2api",
           checked_paths: 2,
+          accounts: null,
+          estimated_parts: null,
+          source_files: null,
+          source_contents: null,
+          duplicates_skipped: null,
+          skipped_invalid: null,
+          prepared_task_id: null,
           conflicts: [
             {
               path: "E:\\out\\chunk-part01.json",
@@ -38,6 +45,13 @@ describe("OverwriteConfirmDialog", () => {
         summary={{
           task: "sub2api_to_cpa",
           checked_paths: 2,
+          accounts: null,
+          estimated_parts: null,
+          source_files: null,
+          source_contents: null,
+          duplicates_skipped: null,
+          skipped_invalid: null,
+          prepared_task_id: null,
           conflicts: [
             {
               path: "E:\\out\\same@example.com.json",
@@ -62,7 +76,18 @@ describe("OverwriteConfirmDialog", () => {
   it("does not render without conflicts", () => {
     const html = renderToStaticMarkup(
       <OverwriteConfirmDialog
-        summary={{ task: "split_sub2api", checked_paths: 0, conflicts: [] }}
+        summary={{
+          task: "split_sub2api",
+          checked_paths: 0,
+          conflicts: [],
+          accounts: null,
+          estimated_parts: null,
+          source_files: null,
+          source_contents: null,
+          duplicates_skipped: null,
+          skipped_invalid: null,
+          prepared_task_id: null,
+        }}
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
       />,

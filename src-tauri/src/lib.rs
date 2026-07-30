@@ -14,6 +14,8 @@ mod models;
 mod output_writer;
 mod prepared;
 mod protocol;
+#[doc(hidden)]
+pub mod protocol_codegen;
 mod protocol_manifest;
 mod tasks;
 mod token_utils;
@@ -22,7 +24,8 @@ mod transaction;
 use commands::{
     cancel_task, check_output_conflicts, convert_to_sub2api, get_inspect_result_page,
     get_protocol_manifest, get_task_status, inspect_codex_accounts, list_tasks,
-    load_auth_directory, move_auth_files_to_trash, preview_sub2api, split_sub2api, sub2api_to_cpa,
+    load_auth_directory, move_auth_files_to_trash, move_inspect_results_to_trash,
+    preview_inspect_bulk_move, preview_sub2api, split_sub2api, sub2api_to_cpa,
 };
 pub use errors::*;
 pub use inspect_cache::InspectResultCache;
@@ -50,9 +53,17 @@ mod tests;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .setup(|app| {
             let cache_root = app.path().app_cache_dir()?.join("runtime-cache-v1");
             std::fs::create_dir_all(&cache_root)?;
+            transaction::configure_output_lock_directory(cache_root.join("output-locks"));
             app.manage(TaskManager::default());
             app.manage(PreparedTaskManager::new(cache_root.join("prepared")));
             app.manage(InspectResultCache::new(cache_root.join("inspect-results")));
@@ -69,6 +80,8 @@ pub fn run() {
             preview_sub2api,
             inspect_codex_accounts,
             get_inspect_result_page,
+            preview_inspect_bulk_move,
+            move_inspect_results_to_trash,
             cancel_task,
             get_task_status,
             list_tasks,

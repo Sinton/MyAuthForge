@@ -1,6 +1,11 @@
-use crate::{DomainError, InspectResult, InspectResultPage, InspectResultPageRequest};
+use crate::{
+    DomainError, InspectActionFilter, InspectBulkMoveRequest, InspectBulkPreview,
+    InspectBulkPreviewRequest, InspectProcessFilter, InspectResult, InspectResultPage,
+    InspectResultPageRequest,
+};
 use anyhow::Result;
-use std::collections::{BTreeMap, VecDeque};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -40,6 +45,7 @@ struct InspectResultIndex {
     action: String,
     needs_action: bool,
     email: String,
+    path: String,
 }
 
 impl Default for InspectResultCache {
@@ -124,6 +130,7 @@ impl InspectResultCache {
                 needs_action: action != "keep" && action != "pending",
                 action,
                 email: result.email.to_ascii_lowercase(),
+                path: result.path.clone(),
             });
             writer.write_all(&bytes)?;
             writer.write_all(b"\n")?;
@@ -173,8 +180,8 @@ impl InspectResultCache {
             .into());
         }
         entry.last_accessed_at = Instant::now();
-        let process_filter = request.process_filter.as_deref().unwrap_or("all");
-        let action_filter = request.action_filter.as_deref().unwrap_or("all");
+        let process_filter = request.process_filter.unwrap_or(InspectProcessFilter::All);
+        let action_filter = request.action_filter.unwrap_or(InspectActionFilter::All);
         let matching = entry
             .index
             .iter()
@@ -215,6 +222,73 @@ impl InspectResultCache {
         })
     }
 
+    pub(crate) fn preview_bulk_move(
+        &self,
+        request: InspectBulkPreviewRequest,
+    ) -> Result<InspectBulkPreview> {
+        validate_bulk_selection(
+            &request.task_id,
+            request.action_filter,
+            request.process_filter,
+        )?;
+        let process_filter = request.process_filter.unwrap_or(InspectProcessFilter::All);
+        let mut store = self.store();
+        prune_store(&mut store);
+        let entry = ready_entry(&mut store, &request.task_id)?;
+        let selection = build_bulk_selection(entry, process_filter, request.action_filter);
+        Ok(InspectBulkPreview {
+            task_id: request.task_id.clone(),
+            process_filter,
+            action_filter: request.action_filter,
+            matching_results: selection.matching_results,
+            movable_files: selection.paths.len(),
+            skipped_results: selection
+                .matching_results
+                .saturating_sub(selection.paths.len()),
+            sample_accounts: selection.sample_accounts,
+            selection_token: bulk_selection_token(
+                &request.task_id,
+                process_filter,
+                request.action_filter,
+                &selection.paths,
+            ),
+        })
+    }
+
+    pub(crate) fn bulk_move_paths(&self, request: &InspectBulkMoveRequest) -> Result<Vec<String>> {
+        validate_bulk_selection(
+            &request.task_id,
+            request.action_filter,
+            request.process_filter,
+        )?;
+        let process_filter = request.process_filter.unwrap_or(InspectProcessFilter::All);
+        let mut store = self.store();
+        prune_store(&mut store);
+        let entry = ready_entry(&mut store, &request.task_id)?;
+        let selection = build_bulk_selection(entry, process_filter, request.action_filter);
+        let token = bulk_selection_token(
+            &request.task_id,
+            process_filter,
+            request.action_filter,
+            &selection.paths,
+        );
+        if request.expected_count != selection.paths.len() || request.selection_token != token {
+            return Err(DomainError::conflict(
+                "inspect_bulk_selection_changed",
+                "巡检结果选择范围已变化，请重新预览后再执行",
+            )
+            .into());
+        }
+        if selection.paths.is_empty() {
+            return Err(DomainError::validation(
+                "inspect_bulk_selection_empty",
+                "当前筛选条件下没有可移动的认证文件",
+            )
+            .into());
+        }
+        Ok(selection.paths)
+    }
+
     fn store(&self) -> MutexGuard<'_, InspectResultStore> {
         self.inner
             .lock()
@@ -234,14 +308,18 @@ fn recommendation_key(result: &InspectResult) -> &'static str {
     }
 }
 
-fn matches_filter(index: &InspectResultIndex, process_filter: &str, action_filter: &str) -> bool {
+fn matches_filter(
+    index: &InspectResultIndex,
+    process_filter: InspectProcessFilter,
+    action_filter: InspectActionFilter,
+) -> bool {
     let process_matches = match process_filter {
-        "all" => true,
-        "needs" => index.needs_action,
-        "ok" => !index.needs_action,
-        _ => false,
+        InspectProcessFilter::All => true,
+        InspectProcessFilter::Needs => index.needs_action,
+        InspectProcessFilter::Ok => !index.needs_action,
     };
-    let action_matches = action_filter == "all" || action_filter == index.action;
+    let action_matches =
+        action_filter == InspectActionFilter::All || action_filter.as_str() == index.action;
     process_matches && action_matches
 }
 
@@ -265,30 +343,108 @@ fn validate_page_request(request: &InspectResultPageRequest) -> Result<()> {
         )
         .into());
     }
-    for (name, value, allowed) in [
-        (
-            "process_filter",
-            request.process_filter.as_deref().unwrap_or("all"),
-            ["all", "needs", "ok"].as_slice(),
-        ),
-        (
-            "action_filter",
-            request.action_filter.as_deref().unwrap_or("all"),
-            [
-                "all", "pending", "relogin", "delete", "disable", "enable", "keep", "review",
-            ]
-            .as_slice(),
-        ),
-    ] {
-        if !allowed.contains(&value) {
-            return Err(DomainError::validation(
-                "invalid_inspect_result_filter",
-                format!("不支持的 {name}: {value}"),
-            )
-            .into());
-        }
+    Ok(())
+}
+
+struct BulkSelection {
+    matching_results: usize,
+    paths: Vec<String>,
+    sample_accounts: Vec<String>,
+}
+
+fn ready_entry<'a>(
+    store: &'a mut InspectResultStore,
+    task_id: &str,
+) -> Result<&'a mut InspectResultEntry> {
+    let entry = store.entries.get_mut(task_id).ok_or_else(cache_expired)?;
+    if entry.writer.is_some() {
+        return Err(DomainError::conflict(
+            "inspect_result_cache_not_ready",
+            "巡检结果仍在写入，请等待任务完成",
+        )
+        .into());
+    }
+    entry.last_accessed_at = Instant::now();
+    Ok(entry)
+}
+
+fn build_bulk_selection(
+    entry: &InspectResultEntry,
+    process_filter: InspectProcessFilter,
+    action_filter: InspectActionFilter,
+) -> BulkSelection {
+    let matching = entry
+        .index
+        .iter()
+        .filter(|item| matches_filter(item, process_filter, action_filter))
+        .collect::<Vec<_>>();
+    let paths = matching
+        .iter()
+        .filter_map(|item| {
+            let path = item.path.trim();
+            (!path.is_empty() && path.to_ascii_lowercase().ends_with(".json"))
+                .then_some(path.to_string())
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let sample_accounts = matching
+        .iter()
+        .map(|item| item.email.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(5)
+        .collect();
+    BulkSelection {
+        matching_results: matching.len(),
+        paths,
+        sample_accounts,
+    }
+}
+
+fn validate_bulk_selection(
+    task_id: &str,
+    action_filter: InspectActionFilter,
+    _process_filter: Option<InspectProcessFilter>,
+) -> Result<()> {
+    if task_id.trim().is_empty() {
+        return Err(DomainError::validation(
+            "inspect_result_task_id_required",
+            "巡检结果 task_id 不能为空",
+        )
+        .into());
+    }
+    if !action_filter.supports_trash_move() {
+        return Err(DomainError::validation(
+            "inspect_bulk_action_not_supported",
+            "批量移动到废纸箱只支持需重新登录或建议删除的账号",
+        )
+        .into());
     }
     Ok(())
+}
+
+fn bulk_selection_token(
+    task_id: &str,
+    process_filter: InspectProcessFilter,
+    action_filter: InspectActionFilter,
+    paths: &[String],
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(task_id.as_bytes());
+    hasher.update([0]);
+    hasher.update(process_filter.as_str().as_bytes());
+    hasher.update([0]);
+    hasher.update(action_filter.as_str().as_bytes());
+    for path in paths {
+        hasher.update([0]);
+        hasher.update(path.as_bytes());
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn result_cache_path(directory: &Path, task_id: &str) -> PathBuf {
@@ -390,217 +546,4 @@ fn cleanup_stale_files(directory: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::CommandError;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static TEST_NONCE: AtomicU64 = AtomicU64::new(1);
-
-    #[test]
-    fn paginates_results_in_recommendation_and_email_order() {
-        let (cache, root) = test_cache();
-        cache.begin("inspect-page").unwrap();
-        cache
-            .append(
-                "inspect-page",
-                &[
-                    result("z@example.com", "available"),
-                    result("c@example.com", "deactivated"),
-                    result("b@example.com", "expired"),
-                    result("a@example.com", "exhausted"),
-                    result("d@example.com", "disabled"),
-                ],
-            )
-            .unwrap();
-        cache
-            .complete("inspect-page", BTreeMap::from([("available".into(), 1)]))
-            .unwrap();
-
-        let first = cache.page(request("inspect-page", 1, 2)).unwrap();
-        let second = cache.page(request("inspect-page", 2, 2)).unwrap();
-        assert_eq!(first.total, 5);
-        assert_eq!(first.total_pages, 3);
-        assert_eq!(emails(&first), vec!["c@example.com", "a@example.com"]);
-        assert_eq!(emails(&second), vec!["d@example.com", "z@example.com"]);
-
-        cleanup(cache, root);
-    }
-
-    #[test]
-    fn applies_process_and_action_filters() {
-        let (cache, root) = test_cache();
-        cache.begin("inspect-filter").unwrap();
-        cache
-            .append(
-                "inspect-filter",
-                &[
-                    result("keep@example.com", "available"),
-                    result("pending@example.com", "pending"),
-                    result("expired@example.com", "expired"),
-                    result("disabled@example.com", "disabled"),
-                ],
-            )
-            .unwrap();
-        cache.complete("inspect-filter", BTreeMap::new()).unwrap();
-
-        let mut needs_request = request("inspect-filter", 1, 20);
-        needs_request.process_filter = Some("needs".into());
-        let needs = cache.page(needs_request).unwrap();
-        assert_eq!(needs.total, 2);
-
-        let mut relogin_request = request("inspect-filter", 1, 20);
-        relogin_request.action_filter = Some("relogin".into());
-        let relogin = cache.page(relogin_request).unwrap();
-        assert_eq!(emails(&relogin), vec!["expired@example.com"]);
-
-        cleanup(cache, root);
-    }
-
-    #[test]
-    fn rejects_active_cache_and_invalid_page_size() {
-        let (cache, root) = test_cache();
-        cache.begin("inspect-active").unwrap();
-        cache
-            .append("inspect-active", &[result("a@example.com", "available")])
-            .unwrap();
-
-        assert_eq!(
-            error_code(cache.page(request("inspect-active", 1, 20)).unwrap_err()),
-            "inspect_result_cache_not_ready"
-        );
-        cache.complete("inspect-active", BTreeMap::new()).unwrap();
-        assert_eq!(
-            error_code(
-                cache
-                    .page(request("inspect-active", 1, MAX_RESULT_PAGE_SIZE + 1))
-                    .unwrap_err()
-            ),
-            "invalid_result_page_size"
-        );
-
-        cleanup(cache, root);
-    }
-
-    #[test]
-    fn aborts_and_expires_completed_entries() {
-        let (cache, root) = test_cache();
-        cache.begin("inspect-abort").unwrap();
-        cache.abort("inspect-abort");
-        assert_eq!(
-            error_code(cache.page(request("inspect-abort", 1, 20)).unwrap_err()),
-            "inspect_result_cache_expired"
-        );
-
-        cache.begin("inspect-expire").unwrap();
-        cache.complete("inspect-expire", BTreeMap::new()).unwrap();
-        {
-            let mut store = cache.store();
-            store
-                .entries
-                .get_mut("inspect-expire")
-                .unwrap()
-                .last_accessed_at = Instant::now() - RESULT_CACHE_TTL;
-        }
-        assert_eq!(
-            error_code(cache.page(request("inspect-expire", 1, 20)).unwrap_err()),
-            "inspect_result_cache_expired"
-        );
-
-        cleanup(cache, root);
-    }
-
-    #[test]
-    fn never_evicts_an_active_result_writer() {
-        let (cache, root) = test_cache();
-        for index in 0..MAX_RESULT_TASKS {
-            cache.begin(&format!("active-{index}")).unwrap();
-        }
-        let error = cache.begin("active-overflow").unwrap_err();
-        assert_eq!(error_code(error), "inspect_result_cache_capacity_reached");
-
-        cache.complete("active-0", BTreeMap::new()).unwrap();
-        cache.begin("active-replacement").unwrap();
-        cache
-            .append(
-                "active-replacement",
-                &[result("replacement@example.com", "available")],
-            )
-            .unwrap();
-
-        cleanup(cache, root);
-    }
-
-    fn test_cache() -> (InspectResultCache, PathBuf) {
-        let nonce = TEST_NONCE.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "sub2api-inspect-cache-test-{}-{nonce}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&root);
-        (InspectResultCache::new(root.clone()), root)
-    }
-
-    fn cleanup(cache: InspectResultCache, root: PathBuf) {
-        drop(cache);
-        let _ = fs::remove_dir_all(root);
-    }
-
-    fn request(task_id: &str, page: usize, page_size: usize) -> InspectResultPageRequest {
-        InspectResultPageRequest {
-            task_id: task_id.into(),
-            page,
-            page_size,
-            process_filter: None,
-            action_filter: None,
-        }
-    }
-
-    fn emails(page: &InspectResultPage) -> Vec<&str> {
-        page.results
-            .iter()
-            .map(|item| item.email.as_str())
-            .collect()
-    }
-
-    fn error_code(error: anyhow::Error) -> String {
-        CommandError::from(error).code
-    }
-
-    fn result(email: &str, group: &str) -> InspectResult {
-        InspectResult {
-            auth_index: format!("auth-{email}"),
-            name: email.into(),
-            provider: "codex".into(),
-            email: email.into(),
-            account_id: format!("account-{email}"),
-            source: "file".into(),
-            path: format!("C:/auth/{email}.json"),
-            size: 1,
-            modtime: "2026-08-01T00:00:00Z".into(),
-            status: "ready".into(),
-            status_message: "ready".into(),
-            disabled: false,
-            unavailable: false,
-            account_type: None,
-            plan_type: None,
-            account: None,
-            last_refresh: None,
-            expires_at: None,
-            group: group.into(),
-            used_percent: None,
-            primary_used_percent: None,
-            primary_reset_at: None,
-            secondary_used_percent: None,
-            secondary_reset_at: None,
-            reason: group.into(),
-            status_code: None,
-            refresh_status: None,
-            refresh_message: None,
-            error_type: None,
-            error_code: None,
-            diagnostic_message: None,
-            raw_response: None,
-        }
-    }
-}
+mod tests;

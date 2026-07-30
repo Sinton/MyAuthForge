@@ -1,8 +1,9 @@
 use serde::Serialize;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCategory {
     Validation,
@@ -15,7 +16,7 @@ pub enum ErrorCategory {
     Internal,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 pub struct CommandError {
     pub code: String,
     pub category: ErrorCategory,

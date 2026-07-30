@@ -65,6 +65,7 @@ pub(crate) fn inner_check_output_conflicts_with_cancellation(
             total: 1,
             counts: BTreeMap::new(),
             message: "正在解析来源并计算输出路径".into(),
+            performance: None,
         },
     );
 
@@ -104,6 +105,7 @@ pub(crate) fn inner_check_output_conflicts_with_cancellation(
             total: 1,
             counts: BTreeMap::from([("conflicts".into(), summary.conflicts.len())]),
             message: format!("输出预检完成：发现 {} 个冲突", summary.conflicts.len()),
+            performance: None,
         },
     );
     Ok(summary)

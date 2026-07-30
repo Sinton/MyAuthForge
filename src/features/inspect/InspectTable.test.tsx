@@ -18,16 +18,27 @@ function inspectResult(overrides: Partial<InspectResult> = {}): InspectResult {
     status_message: "文件可巡检",
     disabled: false,
     unavailable: false,
+    account_type: null,
+    plan_type: null,
+    account: null,
+    last_refresh: null,
+    expires_at: null,
     group: "invalidated",
     used_percent: null,
+    primary_used_percent: null,
+    primary_reset_at: null,
+    secondary_used_percent: null,
+    secondary_reset_at: null,
     reason: "认证失败",
     status_code: 401,
+    refresh_status: null,
+    refresh_message: null,
     error_type: "authentication_error",
     error_code: "token_invalidated",
     diagnostic_message: "接口返回 401，认证令牌已失效，建议重新登录账号",
     raw_response: '{\n  "error": "token_invalidated"\n}',
     ...overrides,
-  };
+  } as InspectResult;
 }
 
 describe("InspectTable", () => {

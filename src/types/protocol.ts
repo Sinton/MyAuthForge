@@ -1,5 +1,1 @@
-export type ProtocolManifest = {
-  version: number;
-  commands: string[];
-  events: string[];
-};
+export type { ProtocolManifest } from "../generated/tauri-contract";

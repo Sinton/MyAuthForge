@@ -1,4 +1,5 @@
 use super::take_or_prepare_sub2api;
+use crate::auth::clean_codex_plan_type;
 use crate::conversion_plan::{
     ensure_no_output_conflicts, normalized_reverse_batch_size,
     reverse_output_candidates_for_prepared, reverse_output_path, reverse_progress_counts,
@@ -6,7 +7,7 @@ use crate::conversion_plan::{
 use crate::events::{emit_task_progress, task_id_or_default, REVERSE_PROGRESS_EVENT};
 use crate::prepared::{PreparedTask, PreparedTaskManager};
 use crate::tasks::ensure_task_active;
-use crate::token_utils::{clean_codex_plan_type, str_field};
+use crate::token_utils::str_field;
 use crate::transaction::WriteTransaction;
 use crate::{
     DomainError, NamedJsonContent, ReverseRequest, ReverseSummary, TaskCancellation,
@@ -104,6 +105,7 @@ fn run_reverse_output(
             total,
             counts: reverse_progress_counts(0, 0, 0, 0),
             message: format!("准备反导出 {total} 个账号"),
+            performance: None,
         },
     );
 
@@ -129,6 +131,7 @@ fn run_reverse_output(
                         total,
                         counts: reverse_progress_counts(generated, written, skipped, batches),
                         message: format!("已处理 {processed}/{total} 个账号"),
+                        performance: None,
                     },
                 );
                 last_progress_emit = Instant::now();
@@ -214,6 +217,7 @@ fn run_reverse_output(
                         ),
                         _ => format!("已生成 {generated} 个认证文件"),
                     },
+                    performance: None,
                 },
             );
             last_progress_emit = Instant::now();
@@ -238,6 +242,7 @@ fn run_reverse_output(
                 Some(_) => format!("反导出完成：生成 {generated} 个认证文件，共 {batches} 个批次"),
                 None => format!("反导出完成：生成 {generated} 个认证文件"),
             },
+            performance: None,
         },
     );
 

@@ -198,6 +198,7 @@ fn emit_output_progress(
             total,
             counts: BTreeMap::from([("accounts".into(), processed), ("parts".into(), parts)]),
             message: format!("{message}：{processed}/{total}"),
+            performance: None,
         },
     );
 }

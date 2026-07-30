@@ -15,7 +15,7 @@ use crate::auth_registry::{
 };
 use crate::events::{
     auth_registry_batch_size, emit_inspect_result_batch, emit_task_progress,
-    inspect_result_batch_size, task_id_or_default, INSPECT_PROGRESS_EVENT,
+    inspect_result_batch_size, observe_task_workload, task_id_or_default, INSPECT_PROGRESS_EVENT,
 };
 use crate::filesystem::collect_json_files;
 use crate::inspect_cache::InspectResultCache;
@@ -59,11 +59,19 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
             total: registry_total,
             counts: registry_counts.clone(),
             message: format!("准备解析 {registry_total} 个认证 JSON"),
+            performance: None,
         },
     );
 
     for chunk in source_files.chunks(auth_registry_batch_size(None)) {
         ensure_task_active(cancellation)?;
+        let active = chunk.len().min(crate::AUTH_REGISTRY_PARSE_CONCURRENCY);
+        observe_task_workload(
+            app,
+            &task_id,
+            active,
+            registry_total.saturating_sub(registry_processed + active),
+        );
         let parsed_entries = parse_auth_registry_entries_chunk(chunk.to_vec(), now, true).await?;
         ensure_task_active(cancellation)?;
         for mut entry in parsed_entries {
@@ -83,6 +91,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
                 total: registry_total,
                 counts: registry_counts.clone(),
                 message: format!("已解析 {registry_processed}/{registry_total} 个认证 JSON"),
+                performance: None,
             },
         );
     }
@@ -165,6 +174,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
             total,
             counts: counts.clone(),
             message: format!("已准备 {total} 个巡检候选"),
+            performance: None,
         },
     );
 
@@ -204,6 +214,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
                 total,
                 counts: counts.clone(),
                 message: format!("已完成 {processed}/{total} 个账号"),
+                performance: None,
             },
         );
     }
@@ -223,6 +234,9 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
     }
     let client = builder.build()?;
 
+    let token_count = tokens.len();
+    let active = token_count.min(concurrency);
+    observe_task_workload(app, &task_id, active, token_count.saturating_sub(active));
     let mut inspected_stream = stream::iter(tokens.into_iter().map(|token| {
         let client = client.clone();
         async move { inspect_one_account(&client, token, threshold).await }
@@ -258,6 +272,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
                 total,
                 counts: counts.clone(),
                 message: format!("已完成 {processed}/{total} 个账号"),
+                performance: None,
             },
         );
         if batch.len() >= batch_size {
@@ -311,6 +326,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
             total,
             counts: counts.clone(),
             message: format!("本机巡检已完成：{processed}/{total} 个账号"),
+            performance: None,
         },
     );
 

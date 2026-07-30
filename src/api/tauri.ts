@@ -6,6 +6,9 @@ import type {
   ConvertRequest,
   ConvertSummary,
   AuthRegistryRequest,
+  InspectBulkMoveRequest,
+  InspectBulkPreview,
+  InspectBulkPreviewRequest,
   InspectResultBatchEvent,
   InspectResultPage,
   InspectResultPageRequest,
@@ -40,6 +43,14 @@ export function inspectCodexAccounts(request: InspectRequest) {
 
 export function getInspectResultPage(request: InspectResultPageRequest) {
   return invokeCommand<InspectResultPage>(TAURI_COMMAND.getInspectResultPage, { request });
+}
+
+export function previewInspectBulkMove(request: InspectBulkPreviewRequest) {
+  return invokeCommand<InspectBulkPreview>(TAURI_COMMAND.previewInspectBulkMove, { request });
+}
+
+export function moveInspectResultsToTrash(request: InspectBulkMoveRequest) {
+  return invokeCommand<TrashMoveSummary>(TAURI_COMMAND.moveInspectResultsToTrash, { request });
 }
 
 export function listenAuthRegistryProgress(handler: (event: TaskProgressEvent) => void) {

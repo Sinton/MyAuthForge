@@ -1,5 +1,6 @@
+use crate::auth::resolve_usage_plan_type;
 use crate::codex::{CodexClassification, DiagnosticInfo, UsageWindows};
-use crate::token_utils::{bool_field, number_field, reset_time_field, resolve_usage_plan_type};
+use crate::token_utils::{bool_field, number_field, reset_time_field};
 use serde_json::Value;
 
 pub(crate) fn short_error_detail(value: &str) -> String {

@@ -1,26 +1,27 @@
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct NamedJsonContent {
     pub name: String,
     pub content: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ConvertSource {
     Files { paths: Vec<String>, recursive: bool },
     Inline { contents: Vec<NamedJsonContent> },
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SingleJsonSource {
     File { path: String },
     Inline { content: String },
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ConvertOutput {
     Text,
@@ -28,7 +29,7 @@ pub enum ConvertOutput {
     ChunkedFiles { prefix: String, chunk_size: usize },
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ReverseOutput {
     Text,
@@ -41,14 +42,15 @@ pub enum ReverseOutput {
     },
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SplitOutput {
     Memory,
     Files { prefix: String },
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct AuthRegistryRequest {
     pub input_path: String,
     pub recursive: bool,
@@ -56,17 +58,21 @@ pub struct AuthRegistryRequest {
     pub batch_size: Option<usize>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct ConvertRequest {
     #[serde(default)]
     pub task_id: Option<String>,
     #[serde(default)]
     pub prepared_task_id: Option<String>,
     #[serde(default)]
+    #[ts(optional = nullable, as = "Option<_>")]
     pub input_paths: Vec<String>,
     #[serde(default)]
+    #[ts(optional = nullable, as = "Option<_>")]
     pub json_contents: Vec<NamedJsonContent>,
     #[serde(default)]
+    #[ts(optional = nullable, as = "Option<_>")]
     pub recursive: bool,
     #[serde(default)]
     pub output_path: Option<String>,
@@ -121,7 +127,8 @@ impl ConvertRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct ReverseRequest {
     #[serde(default)]
     pub input_path: Option<String>,
@@ -180,7 +187,8 @@ impl ReverseRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct SplitRequest {
     #[serde(default)]
     pub task_id: Option<String>,
@@ -226,7 +234,8 @@ impl SplitRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct PreviewSub2apiRequest {
     #[serde(default)]
     pub task_id: Option<String>,
@@ -261,7 +270,7 @@ impl PreviewSub2apiRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 #[serde(tag = "kind", content = "request", rename_all = "snake_case")]
 pub enum OutputConflictOperation {
     ConvertToSub2api(ConvertRequest),
@@ -269,11 +278,13 @@ pub enum OutputConflictOperation {
     SplitSub2api(SplitRequest),
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct OutputConflictRequest {
     #[serde(default)]
     pub task_id: Option<String>,
     #[serde(default)]
+    #[ts(optional = nullable, as = "Option<_>")]
     pub task: String,
     #[serde(default)]
     pub convert: Option<ConvertRequest>,
@@ -285,7 +296,8 @@ pub struct OutputConflictRequest {
     pub operation: Option<OutputConflictOperation>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct InspectRequest {
     pub input_paths: Vec<String>,
     pub json_contents: Vec<NamedJsonContent>,
@@ -302,7 +314,58 @@ pub struct InspectRequest {
     pub emit_result_batches: Option<bool>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectProcessFilter {
+    All,
+    Needs,
+    Ok,
+}
+
+impl InspectProcessFilter {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Needs => "needs",
+            Self::Ok => "ok",
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectActionFilter {
+    All,
+    Pending,
+    Relogin,
+    Delete,
+    Disable,
+    Enable,
+    Keep,
+    Review,
+}
+
+impl InspectActionFilter {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Pending => "pending",
+            Self::Relogin => "relogin",
+            Self::Delete => "delete",
+            Self::Disable => "disable",
+            Self::Enable => "enable",
+            Self::Keep => "keep",
+            Self::Review => "review",
+        }
+    }
+
+    pub(crate) fn supports_trash_move(self) -> bool {
+        matches!(self, Self::Relogin | Self::Delete)
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
 pub struct InspectResultPageRequest {
     pub task_id: String,
     #[serde(default = "default_page")]
@@ -310,9 +373,30 @@ pub struct InspectResultPageRequest {
     #[serde(default = "default_page_size")]
     pub page_size: usize,
     #[serde(default)]
-    pub process_filter: Option<String>,
+    pub process_filter: Option<InspectProcessFilter>,
     #[serde(default)]
-    pub action_filter: Option<String>,
+    pub action_filter: Option<InspectActionFilter>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
+pub struct InspectBulkPreviewRequest {
+    pub task_id: String,
+    #[serde(default)]
+    pub process_filter: Option<InspectProcessFilter>,
+    pub action_filter: InspectActionFilter,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+#[ts(optional_fields = nullable)]
+pub struct InspectBulkMoveRequest {
+    pub task_id: String,
+    #[serde(default)]
+    pub process_filter: Option<InspectProcessFilter>,
+    pub action_filter: InspectActionFilter,
+    pub trash_dir: String,
+    pub expected_count: usize,
+    pub selection_token: String,
 }
 
 fn default_page() -> usize {
@@ -323,7 +407,7 @@ fn default_page_size() -> usize {
     50
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct TrashMoveRequest {
     pub paths: Vec<String>,
     pub trash_dir: String,

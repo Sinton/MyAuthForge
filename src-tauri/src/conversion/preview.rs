@@ -44,6 +44,7 @@ pub(crate) fn inner_preview_sub2api_with_cancellation(
             total: 1,
             counts: std::collections::BTreeMap::new(),
             message: "正在读取 Sub2API 来源".into(),
+            performance: None,
         },
     );
     let mut issues = Vec::new();
@@ -155,6 +156,7 @@ pub(crate) fn inner_preview_sub2api_with_cancellation(
                 ("parts".into(), summary.estimated_parts),
             ]),
             message: format!("预览完成：{} 个账号", summary.accounts),
+            performance: None,
         },
     );
     Ok(summary)

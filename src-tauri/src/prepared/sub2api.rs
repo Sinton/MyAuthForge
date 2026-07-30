@@ -136,6 +136,7 @@ fn emit_sub2api_prepare_progress(
                 ("skipped_invalid".into(), skipped_invalid),
             ]),
             message: format!("已流式解析 {accounts} 个账号"),
+            performance: None,
         },
     );
 }

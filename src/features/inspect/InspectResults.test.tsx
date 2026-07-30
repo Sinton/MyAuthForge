@@ -26,8 +26,18 @@ const result: InspectResult = {
   expires_at: null,
   group: "pending",
   used_percent: null,
+  primary_used_percent: null,
+  primary_reset_at: null,
+  secondary_used_percent: null,
+  secondary_reset_at: null,
   reason: "认证文件已加载，等待巡检",
   status_code: null,
+  refresh_status: null,
+  refresh_message: null,
+  error_type: null,
+  error_code: null,
+  diagnostic_message: null,
+  raw_response: null,
 };
 
 function controllerMock(phase: "loaded" | "inspecting" | "inspected"): InspectController {

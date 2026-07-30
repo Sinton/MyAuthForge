@@ -1,17 +1,19 @@
-use crate::{CommandError, CommandResult, DomainError, TaskProgressEvent};
+use crate::{CommandError, CommandResult, DomainError, TaskPerformanceMetrics, TaskProgressEvent};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
+use ts_rs::TS;
 
 const MAX_RETAINED_TASKS: usize = 100;
 pub(crate) const TASK_UPDATED_EVENT: &str = "task-updated";
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskKind {
     AuthRegistry,
@@ -23,7 +25,7 @@ pub enum TaskKind {
     Preview,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     Running,
@@ -39,7 +41,7 @@ impl TaskStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct TaskSnapshot {
     pub task_id: String,
     pub kind: TaskKind,
@@ -51,11 +53,13 @@ pub struct TaskSnapshot {
     pub message: String,
     pub started_at: String,
     pub updated_at: String,
+    pub performance: TaskPerformanceMetrics,
     pub outcome: Option<TaskOutcome>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct TaskOutcome {
+    #[ts(type = "Record<string, unknown>")]
     pub summary: Value,
     pub result_ref: Option<String>,
 }
@@ -118,6 +122,8 @@ struct TaskStore {
 struct TaskEntry {
     snapshot: TaskSnapshot,
     cancellation: TaskCancellation,
+    started: Instant,
+    phase_started: Instant,
 }
 
 #[derive(Clone)]
@@ -145,6 +151,7 @@ impl TaskManager {
             ));
         }
         let now = Utc::now().to_rfc3339();
+        let started = Instant::now();
         let cancellation = TaskCancellation::default();
         store.order.push(task_id.clone());
         store.tasks.insert(
@@ -161,9 +168,12 @@ impl TaskManager {
                     message: "任务已创建".into(),
                     started_at: now.clone(),
                     updated_at: now,
+                    performance: TaskPerformanceMetrics::default(),
                     outcome: None,
                 },
                 cancellation: cancellation.clone(),
+                started,
+                phase_started: started,
             },
         );
         Ok(ManagedTask {
@@ -179,12 +189,48 @@ impl TaskManager {
         if entry.snapshot.status.is_terminal() {
             return Some(entry.snapshot.clone());
         }
+        let now = Instant::now();
+        if entry.snapshot.phase != progress.phase {
+            record_phase_duration(entry, now);
+            entry.phase_started = now;
+        }
         entry.snapshot.phase = progress.phase.clone();
         entry.snapshot.processed = progress.processed;
         entry.snapshot.total = progress.total;
         entry.snapshot.counts = progress.counts.clone();
         entry.snapshot.message = progress.message.clone();
+        entry.snapshot.performance.progress_events += 1;
+        update_runtime_metrics(entry, now);
         entry.snapshot.updated_at = Utc::now().to_rfc3339();
+        Some(entry.snapshot.clone())
+    }
+
+    pub(crate) fn record_result_batch(&self, task_id: &str) -> Option<TaskSnapshot> {
+        let mut store = self.store();
+        let entry = store.tasks.get_mut(task_id)?;
+        if !entry.snapshot.status.is_terminal() {
+            entry.snapshot.performance.result_batches += 1;
+            update_runtime_metrics(entry, Instant::now());
+            entry.snapshot.updated_at = Utc::now().to_rfc3339();
+        }
+        Some(entry.snapshot.clone())
+    }
+
+    pub(crate) fn observe_workload(
+        &self,
+        task_id: &str,
+        active: usize,
+        queued: usize,
+    ) -> Option<TaskSnapshot> {
+        let mut store = self.store();
+        let entry = store.tasks.get_mut(task_id)?;
+        if !entry.snapshot.status.is_terminal() {
+            entry.snapshot.performance.peak_active =
+                entry.snapshot.performance.peak_active.max(active);
+            entry.snapshot.performance.peak_queued =
+                entry.snapshot.performance.peak_queued.max(queued);
+            update_runtime_metrics(entry, Instant::now());
+        }
         Some(entry.snapshot.clone())
     }
 
@@ -235,6 +281,9 @@ impl TaskManager {
         let Some(entry) = store.tasks.get_mut(task_id) else {
             return;
         };
+        let now = Instant::now();
+        record_phase_duration(entry, now);
+        update_runtime_metrics(entry, now);
         entry.snapshot.status = status;
         entry.snapshot.phase = match status {
             TaskStatus::Completed => "completed",
@@ -254,6 +303,39 @@ impl TaskManager {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+fn record_phase_duration(entry: &mut TaskEntry, now: Instant) {
+    let elapsed = duration_ms(now.saturating_duration_since(entry.phase_started));
+    *entry
+        .snapshot
+        .performance
+        .phase_durations_ms
+        .entry(entry.snapshot.phase.clone())
+        .or_insert(0) += elapsed;
+}
+
+fn update_runtime_metrics(entry: &mut TaskEntry, now: Instant) {
+    let elapsed_ms = duration_ms(now.saturating_duration_since(entry.started));
+    let pending = entry
+        .snapshot
+        .total
+        .saturating_sub(entry.snapshot.processed);
+    if pending > 0 {
+        entry.snapshot.performance.peak_active = entry.snapshot.performance.peak_active.max(1);
+        entry.snapshot.performance.peak_queued =
+            entry.snapshot.performance.peak_queued.max(pending);
+    }
+    entry.snapshot.performance.elapsed_ms = elapsed_ms;
+    entry.snapshot.performance.throughput_per_second = if elapsed_ms == 0 {
+        0.0
+    } else {
+        entry.snapshot.processed as f64 * 1_000.0 / elapsed_ms as f64
+    };
+}
+
+fn duration_ms(duration: std::time::Duration) -> u64 {
+    duration.as_millis().min(u128::from(u64::MAX)) as u64
 }
 
 impl ManagedTask {

@@ -1,8 +1,9 @@
-use crate::NamedJsonContent;
+use crate::{InspectActionFilter, InspectProcessFilter, NamedJsonContent};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use ts_rs::TS;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct ConvertSummary {
     pub input_files: usize,
     pub input_contents: usize,
@@ -16,7 +17,7 @@ pub struct ConvertSummary {
     pub part_texts: Vec<NamedJsonContent>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct ReverseSummary {
     pub accounts: usize,
     pub written: usize,
@@ -28,7 +29,7 @@ pub struct ReverseSummary {
     pub batch_directories: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct SplitSummary {
     pub accounts: usize,
     pub chunk_size: usize,
@@ -36,7 +37,7 @@ pub struct SplitSummary {
     pub part_texts: Vec<NamedJsonContent>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct Sub2apiPreviewSummary {
     pub prepared_task_id: Option<String>,
     pub accounts: usize,
@@ -47,7 +48,7 @@ pub struct Sub2apiPreviewSummary {
     pub issues: Vec<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct OutputConflictItem {
     pub path: String,
     pub source: String,
@@ -57,7 +58,7 @@ pub struct OutputConflictItem {
     pub message: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct OutputConflictSummary {
     pub task: String,
     pub checked_paths: usize,
@@ -71,7 +72,7 @@ pub struct OutputConflictSummary {
     pub prepared_task_id: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct InspectResult {
     pub auth_index: String,
     pub name: String,
@@ -107,14 +108,14 @@ pub struct InspectResult {
     pub raw_response: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct InspectSummary {
     pub total: usize,
     pub results: Vec<InspectResult>,
     pub counts: BTreeMap<String, usize>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct InspectResultPage {
     pub task_id: String,
     pub page: usize,
@@ -126,7 +127,44 @@ pub struct InspectResultPage {
     pub results: Vec<InspectResult>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, TS)]
+pub struct InspectBulkPreview {
+    pub task_id: String,
+    pub process_filter: InspectProcessFilter,
+    pub action_filter: InspectActionFilter,
+    pub matching_results: usize,
+    pub movable_files: usize,
+    pub skipped_results: usize,
+    pub sample_accounts: Vec<String>,
+    pub selection_token: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
+pub struct TaskPerformanceMetrics {
+    pub elapsed_ms: u64,
+    pub throughput_per_second: f64,
+    pub progress_events: usize,
+    pub result_batches: usize,
+    pub peak_active: usize,
+    pub peak_queued: usize,
+    pub phase_durations_ms: BTreeMap<String, u64>,
+}
+
+impl Default for TaskPerformanceMetrics {
+    fn default() -> Self {
+        Self {
+            elapsed_ms: 0,
+            throughput_per_second: 0.0,
+            progress_events: 0,
+            result_batches: 0,
+            peak_active: 0,
+            peak_queued: 0,
+            phase_durations_ms: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct TaskProgressEvent {
     pub task_id: String,
     pub phase: String,
@@ -134,9 +172,12 @@ pub struct TaskProgressEvent {
     pub total: usize,
     pub counts: BTreeMap<String, usize>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub performance: Option<TaskPerformanceMetrics>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct InspectResultBatchEvent {
     pub task_id: String,
     pub processed: usize,
@@ -146,7 +187,7 @@ pub struct InspectResultBatchEvent {
     pub message: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct TrashMoveItem {
     pub source: String,
     pub destination: Option<String>,
@@ -154,7 +195,7 @@ pub struct TrashMoveItem {
     pub message: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, TS)]
 pub struct TrashMoveSummary {
     pub requested: usize,
     pub moved: usize,
@@ -163,7 +204,7 @@ pub struct TrashMoveSummary {
     pub results: Vec<TrashMoveItem>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, TS)]
 pub struct AuthFileRecord {
     pub auth_index: String,
     pub name: String,

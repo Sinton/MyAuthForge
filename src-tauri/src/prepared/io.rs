@@ -289,8 +289,9 @@ mod tests {
             .lines()
             .map(ToString::to_string)
             .collect::<Vec<_>>();
-        let last = lines[1].pop().unwrap();
-        lines[1].push(if last == 'A' { 'B' } else { 'A' });
+        let mut encrypted = STANDARD_NO_PAD.decode(&lines[1]).unwrap();
+        *encrypted.last_mut().unwrap() ^= 1;
+        lines[1] = STANDARD_NO_PAD.encode(encrypted);
         fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
 
         let error = for_each_spool_value(&path, &cipher, |_, _| Ok(())).unwrap_err();

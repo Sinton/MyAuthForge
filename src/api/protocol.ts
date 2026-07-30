@@ -3,6 +3,8 @@ export const TAURI_COMMAND = {
   loadAuthDirectory: "load_auth_directory",
   inspectCodexAccounts: "inspect_codex_accounts",
   getInspectResultPage: "get_inspect_result_page",
+  previewInspectBulkMove: "preview_inspect_bulk_move",
+  moveInspectResultsToTrash: "move_inspect_results_to_trash",
   moveAuthFilesToTrash: "move_auth_files_to_trash",
   convertToSub2api: "convert_to_sub2api",
   checkOutputConflicts: "check_output_conflicts",
@@ -14,7 +16,7 @@ export const TAURI_COMMAND = {
   listTasks: "list_tasks",
 } as const;
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 3;
 
 export const TAURI_EVENT = {
   taskUpdated: "task-updated",

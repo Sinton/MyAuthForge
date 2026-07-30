@@ -157,6 +157,7 @@ fn run_convert_output(
                 ("skipped_invalid".into(), prepared.skipped_invalid),
             ]),
             message: format!("账号合并完成：输出 {accounts_len} 个账号"),
+            performance: None,
         },
     );
 
@@ -281,6 +282,7 @@ fn run_split_output(
                 prepared.accounts,
                 split.part_files.len() + split.part_texts.len()
             ),
+            performance: None,
         },
     );
     Ok(SplitSummary {

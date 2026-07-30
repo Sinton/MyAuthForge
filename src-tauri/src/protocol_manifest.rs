@@ -5,8 +5,9 @@ use crate::events::{
 };
 use crate::tasks::TASK_UPDATED_EVENT;
 use serde::Serialize;
+use ts_rs::TS;
 
-pub(crate) const PROTOCOL_VERSION: u32 = 1;
+pub(crate) const PROTOCOL_VERSION: u32 = 3;
 
 const COMMAND_NAMES: &[&str] = &[
     "load_auth_directory",
@@ -18,13 +19,15 @@ const COMMAND_NAMES: &[&str] = &[
     "preview_sub2api",
     "inspect_codex_accounts",
     "get_inspect_result_page",
+    "preview_inspect_bulk_move",
+    "move_inspect_results_to_trash",
     "cancel_task",
     "get_task_status",
     "list_tasks",
     "get_protocol_manifest",
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 pub struct ProtocolManifest {
     pub version: u32,
     pub commands: Vec<String>,

@@ -186,6 +186,7 @@ fn emit_prepare_progress(
                 "已解析 {}/{} 个认证来源",
                 progress.processed, progress.total
             ),
+            performance: None,
         },
     );
 }

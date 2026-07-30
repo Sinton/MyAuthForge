@@ -14,6 +14,7 @@ fn task_manager_tracks_progress_and_cancellation() {
         total: 10,
         counts: BTreeMap::from([("available".into(), 2)]),
         message: "已完成 3/10".into(),
+        performance: None,
     });
 
     let running = tasks.get("inspect-task-1").unwrap();

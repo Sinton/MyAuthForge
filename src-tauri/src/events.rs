@@ -40,11 +40,12 @@ pub(crate) fn inspect_result_batch_size(batch_size: Option<usize>) -> usize {
 pub(crate) fn emit_task_progress(
     app: Option<&AppHandle>,
     event_name: &str,
-    payload: TaskProgressEvent,
+    mut payload: TaskProgressEvent,
 ) {
     if let Some(app) = app {
         if let Some(tasks) = app.try_state::<TaskManager>() {
             if let Some(snapshot) = tasks.update_progress(&payload) {
+                payload.performance = Some(snapshot.performance.clone());
                 let _ = app.emit(TASK_UPDATED_EVENT, snapshot);
             }
         }
@@ -54,6 +55,20 @@ pub(crate) fn emit_task_progress(
 
 pub(crate) fn emit_inspect_result_batch(app: Option<&AppHandle>, payload: InspectResultBatchEvent) {
     if let Some(app) = app {
+        if let Some(tasks) = app.try_state::<TaskManager>() {
+            let _ = tasks.record_result_batch(&payload.task_id);
+        }
         let _ = app.emit(INSPECT_RESULT_BATCH_EVENT, payload);
+    }
+}
+
+pub(crate) fn observe_task_workload(
+    app: Option<&AppHandle>,
+    task_id: &str,
+    active: usize,
+    queued: usize,
+) {
+    if let Some(tasks) = app.and_then(|app| app.try_state::<TaskManager>()) {
+        let _ = tasks.observe_workload(task_id, active, queued);
     }
 }
