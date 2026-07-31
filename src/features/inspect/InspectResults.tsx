@@ -1,7 +1,7 @@
 import { ListFilter, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { useState } from "react";
-import { DropdownButton, FilterButton } from "../../components/ui";
+import { DropdownButton, FilterButton, PaginationControls } from "../../components/ui";
 import { recommendationFor } from "../../lib/inspectRules";
 import type { AppendLog, InspectBulkPreview, InspectResult } from "../../types";
 import { InspectBulkConfirmDialog } from "./InspectBulkConfirmDialog";
@@ -144,8 +144,9 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
             />
           )}
           {!state.resultRecoveryError && (
-            <PaginationBar
-              total={filteredTotal}
+            <PaginationControls
+              label="巡检结果分页"
+              totalItems={filteredTotal}
               page={currentPage}
               totalPages={totalPages}
               pageSize={state.pageSize}
@@ -186,58 +187,5 @@ export function InspectResults({ controller, appendLog }: InspectResultsProps) {
         }}
       />
     </section>
-  );
-}
-
-function PaginationBar({
-  total,
-  page,
-  totalPages,
-  pageSize,
-  onPageChange,
-  onPageSizeChange,
-  disabled = false,
-}: {
-  total: number;
-  page: number;
-  totalPages: number;
-  pageSize: number;
-  onPageChange: (page: number) => void;
-  onPageSizeChange: (size: number) => void;
-  disabled?: boolean;
-}) {
-  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const end = Math.min(total, page * pageSize);
-  return (
-    <div className="pagination-bar">
-      <span>
-        显示 {start}-{end} / {total}
-      </span>
-      <div className="pagination-actions">
-        <label>
-          每页
-          <select disabled={disabled} value={pageSize} onChange={(event) => onPageSizeChange(Number(event.currentTarget.value))}>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-        </label>
-        <button onClick={() => onPageChange(1)} disabled={disabled || page <= 1}>
-          首页
-        </button>
-        <button onClick={() => onPageChange(page - 1)} disabled={disabled || page <= 1}>
-          上一页
-        </button>
-        <strong>
-          {page} / {totalPages}
-        </strong>
-        <button onClick={() => onPageChange(page + 1)} disabled={disabled || page >= totalPages}>
-          下一页
-        </button>
-        <button onClick={() => onPageChange(totalPages)} disabled={disabled || page >= totalPages}>
-          末页
-        </button>
-      </div>
-    </div>
   );
 }

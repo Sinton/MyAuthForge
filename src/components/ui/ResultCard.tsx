@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronRight, FileJson } from "lucide-react";
+import { JsonViewer } from "./JsonViewer";
 
 type ResultCardProps = {
   result: unknown;
@@ -16,7 +17,7 @@ export function ResultCard({ result, title = "查看原始 JSON" }: ResultCardPr
         <FileJson size={15} />
         {title}
       </summary>
-      {expanded && <pre>{JSON.stringify(result, null, 2)}</pre>}
+      {expanded && <JsonViewer value={result} label={title} />}
     </details>
   );
 }

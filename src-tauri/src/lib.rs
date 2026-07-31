@@ -17,6 +17,7 @@ mod protocol;
 #[doc(hidden)]
 pub mod protocol_codegen;
 mod protocol_manifest;
+mod task_repository;
 mod tasks;
 mod token_utils;
 mod transaction;
@@ -64,7 +65,7 @@ pub fn run() {
             let cache_root = app.path().app_cache_dir()?.join("runtime-cache-v1");
             std::fs::create_dir_all(&cache_root)?;
             transaction::configure_output_lock_directory(cache_root.join("output-locks"));
-            app.manage(TaskManager::default());
+            app.manage(TaskManager::persistent(cache_root.join("tasks.json"))?);
             app.manage(PreparedTaskManager::new(cache_root.join("prepared")));
             app.manage(InspectResultCache::new(cache_root.join("inspect-results")));
             Ok(())

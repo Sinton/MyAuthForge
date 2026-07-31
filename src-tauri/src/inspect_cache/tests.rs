@@ -189,6 +189,45 @@ fn never_evicts_an_active_result_writer() {
     cleanup(cache, root);
 }
 
+#[test]
+fn restores_completed_results_after_process_restart() {
+    let (cache, root) = test_cache();
+    cache.begin("inspect-restored").unwrap();
+    cache
+        .append(
+            "inspect-restored",
+            &[
+                result("keep@example.com", "available"),
+                result("expired@example.com", "expired"),
+            ],
+        )
+        .unwrap();
+    cache
+        .complete(
+            "inspect-restored",
+            BTreeMap::from([("available".into(), 1), ("expired".into(), 1)]),
+        )
+        .unwrap();
+    drop(cache);
+
+    let restored = InspectResultCache::new(root.clone());
+    {
+        let store = restored.store();
+        let entry = store.entries.get("inspect-restored").unwrap();
+        assert!(entry.needs_reindex);
+        assert!(entry.index.is_empty());
+    }
+    let page = restored.page(request("inspect-restored", 1, 20)).unwrap();
+    assert_eq!(page.total, 2);
+    assert_eq!(
+        emails(&page),
+        vec!["keep@example.com", "expired@example.com"]
+    );
+    assert_eq!(page.counts["available"], 1);
+
+    cleanup(restored, root);
+}
+
 fn test_cache() -> (InspectResultCache, PathBuf) {
     let nonce = TEST_NONCE.fetch_add(1, Ordering::Relaxed);
     let root = std::env::temp_dir().join(format!(

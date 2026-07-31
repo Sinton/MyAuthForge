@@ -1,3 +1,4 @@
+use crate::task_repository::TaskRepository;
 use crate::{CommandError, CommandResult, DomainError, TaskPerformanceMetrics, TaskProgressEvent};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -36,7 +37,7 @@ pub enum TaskStatus {
 }
 
 impl TaskStatus {
-    fn is_terminal(self) -> bool {
+    pub(crate) fn is_terminal(self) -> bool {
         matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
     }
 }
@@ -108,9 +109,10 @@ impl TaskCancellation {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct TaskManager {
     inner: Arc<Mutex<TaskStore>>,
+    repository: Option<TaskRepository>,
 }
 
 #[derive(Default)]
@@ -134,6 +136,38 @@ pub(crate) struct ManagedTask {
 }
 
 impl TaskManager {
+    pub(crate) fn persistent(path: std::path::PathBuf) -> anyhow::Result<Self> {
+        let repository = TaskRepository::new(path);
+        let snapshots = repository.load()?;
+        let now = Instant::now();
+        let mut store = TaskStore::default();
+        for snapshot in snapshots
+            .into_iter()
+            .filter(|snapshot| snapshot.status.is_terminal())
+            .rev()
+            .take(MAX_RETAINED_TASKS)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            let task_id = snapshot.task_id.clone();
+            store.order.push(task_id.clone());
+            store.tasks.insert(
+                task_id,
+                TaskEntry {
+                    snapshot,
+                    cancellation: TaskCancellation::default(),
+                    started: now,
+                    phase_started: now,
+                },
+            );
+        }
+        Ok(Self {
+            inner: Arc::new(Mutex::new(store)),
+            repository: Some(repository),
+        })
+    }
+
     pub(crate) fn begin(&self, task_id: String, kind: TaskKind) -> CommandResult<ManagedTask> {
         validate_task_id(&task_id)?;
         let mut store = self.store();
@@ -277,31 +311,46 @@ impl TaskManager {
         message: String,
         outcome: Option<TaskOutcome>,
     ) {
-        let mut store = self.store();
-        let Some(entry) = store.tasks.get_mut(task_id) else {
-            return;
+        let persisted = {
+            let mut store = self.store();
+            let Some(entry) = store.tasks.get_mut(task_id) else {
+                return;
+            };
+            let now = Instant::now();
+            record_phase_duration(entry, now);
+            update_runtime_metrics(entry, now);
+            entry.snapshot.status = status;
+            entry.snapshot.phase = match status {
+                TaskStatus::Completed => "completed",
+                TaskStatus::Cancelled => "cancelled",
+                TaskStatus::Failed => "failed",
+                TaskStatus::Running => "running",
+                TaskStatus::Cancelling => "cancelling",
+            }
+            .into();
+            entry.snapshot.message = message;
+            entry.snapshot.updated_at = Utc::now().to_rfc3339();
+            entry.snapshot.outcome = outcome;
+            terminal_snapshots(&store)
         };
-        let now = Instant::now();
-        record_phase_duration(entry, now);
-        update_runtime_metrics(entry, now);
-        entry.snapshot.status = status;
-        entry.snapshot.phase = match status {
-            TaskStatus::Completed => "completed",
-            TaskStatus::Cancelled => "cancelled",
-            TaskStatus::Failed => "failed",
-            TaskStatus::Running => "running",
-            TaskStatus::Cancelling => "cancelling",
+        if let Some(repository) = &self.repository {
+            let _ = repository.save(persisted);
         }
-        .into();
-        entry.snapshot.message = message;
-        entry.snapshot.updated_at = Utc::now().to_rfc3339();
-        entry.snapshot.outcome = outcome;
     }
 
     fn store(&self) -> MutexGuard<'_, TaskStore> {
         self.inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl Default for TaskManager {
+    fn default() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(TaskStore::default())),
+            repository: None,
+        }
     }
 }
 
@@ -336,6 +385,16 @@ fn update_runtime_metrics(entry: &mut TaskEntry, now: Instant) {
 
 fn duration_ms(duration: std::time::Duration) -> u64 {
     duration.as_millis().min(u128::from(u64::MAX)) as u64
+}
+
+fn terminal_snapshots(store: &TaskStore) -> Vec<TaskSnapshot> {
+    store
+        .order
+        .iter()
+        .filter_map(|task_id| store.tasks.get(task_id))
+        .filter(|entry| entry.snapshot.status.is_terminal())
+        .map(|entry| entry.snapshot.clone())
+        .collect()
 }
 
 impl ManagedTask {

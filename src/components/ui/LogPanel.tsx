@@ -5,6 +5,7 @@ import { useClipboardFeedback } from "../../hooks/useClipboardFeedback";
 import { countLogLevels, formatLogEntries, LOG_LEVEL_LABELS, serializeLogDetail } from "../../lib/logs";
 import { clientStorage } from "../../platform/client";
 import type { AppLogEntry, LogLevel } from "../../types";
+import { JsonViewer } from "./JsonViewer";
 
 type LogFilter = LogLevel | "all";
 type LogDetailMode = "viewer" | "raw";
@@ -134,11 +135,11 @@ function LogDetailPanel({ detail, rawDetail }: { detail: unknown; rawDetail: str
       </summary>
       <div className="log-detail-body">
         {canRenderViewer && (
-          <div className="log-detail-switch" aria-label="日志详情显示模式">
-            <button type="button" className={clsx(activeMode === "viewer" && "active")} onClick={() => setMode("viewer")}>
+          <div className="log-detail-switch" role="tablist" aria-label="日志详情显示模式">
+            <button type="button" role="tab" aria-selected={activeMode === "viewer"} className={clsx(activeMode === "viewer" && "active")} onClick={() => setMode("viewer")}>
               结构化
             </button>
-            <button type="button" className={clsx(activeMode === "raw" && "active")} onClick={() => setMode("raw")}>
+            <button type="button" role="tab" aria-selected={activeMode === "raw"} className={clsx(activeMode === "raw" && "active")} onClick={() => setMode("raw")}>
               原始
             </button>
           </div>
@@ -151,80 +152,6 @@ function LogDetailPanel({ detail, rawDetail }: { detail: unknown; rawDetail: str
       </div>
     </details>
   );
-}
-
-function JsonViewer({ value }: { value: unknown }) {
-  return (
-    <div className="json-viewer">
-      <JsonNode value={value} />
-    </div>
-  );
-}
-
-function JsonNode({ name, value }: { name?: string | number; value: unknown }) {
-  if (Array.isArray(value)) {
-    return <JsonBranch name={name} entries={value.map((entryValue, index) => [index, entryValue] as const)} openToken="[" closeToken="]" />;
-  }
-  if (value !== null && typeof value === "object") {
-    return <JsonBranch name={name} entries={Object.entries(value as Record<string, unknown>)} openToken="{" closeToken="}" />;
-  }
-
-  return (
-    <div className="json-line">
-      <JsonKey name={name} />
-      <JsonPrimitive value={value} />
-    </div>
-  );
-}
-
-function JsonBranch({
-  name,
-  entries,
-  openToken,
-  closeToken,
-}: {
-  name?: string | number;
-  entries: ReadonlyArray<readonly [string | number, unknown]>;
-  openToken: "{" | "[";
-  closeToken: "}" | "]";
-}) {
-  if (entries.length === 0) {
-    return (
-      <div className="json-line">
-        <JsonKey name={name} />
-        <span className="json-bracket">{openToken}{closeToken}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="json-branch">
-      <div className="json-line">
-        <JsonKey name={name} />
-        <span className="json-bracket">{openToken}</span>
-      </div>
-      <div className="json-children">
-        {entries.map(([entryName, entryValue]) => (
-          <JsonNode key={entryName} name={entryName} value={entryValue} />
-        ))}
-      </div>
-      <div className="json-line">
-        <span className="json-bracket">{closeToken}</span>
-      </div>
-    </div>
-  );
-}
-
-function JsonKey({ name }: { name?: string | number }) {
-  if (name === undefined) return null;
-  return <span className="json-key">{typeof name === "number" ? name : `"${name}"`}: </span>;
-}
-
-function JsonPrimitive({ value }: { value: unknown }) {
-  if (value === null) return <span className="json-null">null</span>;
-  if (typeof value === "number") return <span className="json-number">{value}</span>;
-  if (typeof value === "boolean") return <span className="json-boolean">{String(value)}</span>;
-  return <span className="json-string">{JSON.stringify(String(value))}</span>;
 }
 
 function resolveJsonViewerValue(detail: unknown) {

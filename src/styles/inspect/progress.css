@@ -123,6 +123,13 @@
   cursor: not-allowed;
 }
 
+.pagination-actions button:focus-visible,
+.pagination-actions select:focus-visible,
+.memory-json-pagination button:focus-visible {
+  outline: 2px solid rgba(63, 156, 255, 0.58);
+  outline-offset: 2px;
+}
+
 .pagination-actions strong {
   min-width: 58px;
   text-align: center;
@@ -193,4 +200,3 @@
   background: rgba(153, 27, 27, 0.22);
   cursor: pointer;
 }
-

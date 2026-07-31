@@ -1,5 +1,6 @@
 import type { TaskMetricItem } from "./TaskResultCard";
 import type { TaskSnapshot } from "../../types";
+import { taskPerformanceStats } from "../../lib/tasks";
 import { TaskResultCard } from "./TaskResultCard";
 
 const SUMMARY_LABELS: Record<string, string> = {
@@ -31,7 +32,10 @@ export function TaskRecoveryCard({ task, title = "已恢复后台任务结论" }
         title: "WebView 刷新后已恢复任务摘要",
         description: "为避免大数据重复进入前端，只恢复安全摘要和磁盘输出引用。",
       }}
-      metrics={outcomeMetrics(outcome.summary)}
+      metrics={[
+        ...outcomeMetrics(outcome.summary),
+        ...taskPerformanceStats(task.performance).map((metric) => ({ ...metric, tone: "muted" as const })),
+      ]}
       files={outcome.result_ref ? [{ path: outcome.result_ref }] : []}
       raw={outcome.summary}
     />

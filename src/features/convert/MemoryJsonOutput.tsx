@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, Clipboard, FileJson } from "lucide-react";
+import { Clipboard, FileJson } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ResultCard } from "../../components/ui";
+import { PaginationControls, ResultCard } from "../../components/ui";
 import { useClipboardFeedback } from "../../hooks/useClipboardFeedback";
 import type { NamedJsonContent } from "../../types";
 
@@ -26,15 +26,7 @@ export function MemoryJsonOutput({ files, title = "页面 JSON" }: { files: Name
           <small>{files.length === 1 ? "已在内存生成，可查看或复制。" : `共 ${files.length} 份独立 JSON，每页 ${DEFAULT_PAGE_SIZE} 条。`}</small>
         </div>
         {totalPages > 1 && (
-          <div className="memory-json-pagination">
-            <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={safePage <= 1} aria-label="上一页">
-              <ChevronLeft size={14} />
-            </button>
-            <span>{safePage} / {totalPages}</span>
-            <button type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={safePage >= totalPages} aria-label="下一页">
-              <ChevronRight size={14} />
-            </button>
-          </div>
+          <PaginationControls compact label="页面 JSON 分页" page={safePage} totalPages={totalPages} onPageChange={setPage} />
         )}
       </header>
       <div className="memory-json-list">

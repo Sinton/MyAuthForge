@@ -1,4 +1,5 @@
 import { CircleStop } from "lucide-react";
+import { taskPerformanceStats } from "../../lib/tasks";
 import type { TaskProgressEvent } from "../../types";
 
 type TaskProgressStat = {
@@ -18,6 +19,7 @@ type TaskProgressCardProps = {
 export function TaskProgressCard({ title, progress, stats = [], className = "", progressLabel, onCancel }: TaskProgressCardProps) {
   const percent = progress.total > 0 ? Math.min(100, Math.round((progress.processed / progress.total) * 100)) : 0;
   const pending = Math.max(0, progress.total - progress.processed);
+  const performanceStats = taskPerformanceStats(progress.performance);
 
   return (
     <div className={`run-progress-card ${className}`.trim()} aria-label={`${title} ${percent}%`}>
@@ -40,6 +42,9 @@ export function TaskProgressCard({ title, progress, stats = [], className = "", 
         <span>{progressLabel ?? (progress.total > 0 ? `已处理 ${progress.processed} / ${progress.total}` : "正在读取来源")}</span>
         {stats.map((stat) => (
           <span key={stat.label}>{stat.label} {stat.value}</span>
+        ))}
+        {performanceStats.map((stat) => (
+          <span key={stat.label} title={stat.helper}>{stat.label} {stat.value}</span>
         ))}
         {progress.total > 0 && <span>待处理 {pending}</span>}
         <span>{progress.message}</span>
