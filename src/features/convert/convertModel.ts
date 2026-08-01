@@ -1,4 +1,5 @@
 import { MAX_CHUNK_SIZE } from "../../lib/constants";
+import { pathIdentityKey } from "../../lib/path";
 import { clientStorage } from "../../platform/client";
 import type {
   ConvertOutput,
@@ -70,7 +71,7 @@ export function convertSourceItem(path: string, kind?: SharedSourceState["source
 export function dedupeSources(sources: ConvertSourceItem[]) {
   const seen = new Set<string>();
   return sources.filter((source) => {
-    const key = source.path.trim().replace(/\\/g, "/").toLowerCase();
+    const key = pathIdentityKey(source.path);
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;

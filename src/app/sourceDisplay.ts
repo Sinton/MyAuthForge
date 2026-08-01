@@ -1,10 +1,11 @@
 import type { SharedSourceState } from "../types";
+import { preferredPathSeparator } from "../lib/path";
 
 export function compactPath(value: string) {
-  const normalized = value.replace(/\//g, "\\");
-  const parts = normalized.split("\\").filter(Boolean);
-  if (parts.length <= 3) return normalized;
-  return `…\\${parts.slice(-3).join("\\")}`;
+  const parts = value.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 3) return value;
+  const separator = preferredPathSeparator(value);
+  return `…${separator}${parts.slice(-3).join(separator)}`;
 }
 
 export function sourceKindLabel(source: SharedSourceState | null) {

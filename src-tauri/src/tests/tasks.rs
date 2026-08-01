@@ -116,3 +116,29 @@ fn task_manager_restores_completed_summaries_after_restart() {
     assert_eq!(snapshot.outcome.unwrap().summary["accounts"], 7);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn task_manager_marks_unfinished_tasks_as_interrupted_after_restart() {
+    let root = std::env::temp_dir().join(format!(
+        "sub2api-forge-interrupted-task-{}-{}",
+        std::process::id(),
+        Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+    let repository = root.join("tasks.json");
+    fs::create_dir_all(&root).unwrap();
+
+    {
+        let tasks = TaskManager::persistent(repository.clone()).unwrap();
+        let _unfinished = tasks
+            .begin("interrupted-inspect-1".into(), TaskKind::Inspect)
+            .unwrap();
+    }
+
+    let restored = TaskManager::persistent(repository).unwrap();
+    let snapshot = restored.get("interrupted-inspect-1").unwrap();
+    assert_eq!(snapshot.status, TaskStatus::Failed);
+    assert_eq!(snapshot.phase, "interrupted");
+    assert!(snapshot.message.contains("任务已中断"));
+    assert!(snapshot.outcome.is_none());
+    let _ = fs::remove_dir_all(root);
+}

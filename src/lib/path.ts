@@ -13,7 +13,26 @@ export function trashDirForInput(path: string) {
   if (!trimmed) return "废纸箱";
   if (trimmed.toLowerCase().endsWith(".json")) {
     const parent = parentDir(trimmed);
-    return parent ? `${parent}\\废纸箱` : "废纸箱";
+    return parent ? joinDisplayPath(parent, "废纸箱") : "废纸箱";
   }
-  return `${trimmed}\\废纸箱`;
+  return joinDisplayPath(trimmed, "废纸箱");
+}
+
+export function pathIdentityKey(path: string) {
+  const trimmed = path.trim().replace(/[\\/]+$/, "");
+  if (!trimmed) return "";
+  if (looksLikeWindowsPath(trimmed)) return trimmed.replace(/\//g, "\\").toLowerCase();
+  return trimmed;
+}
+
+export function preferredPathSeparator(path: string): "\\" | "/" {
+  return looksLikeWindowsPath(path) || path.lastIndexOf("\\") > path.lastIndexOf("/") ? "\\" : "/";
+}
+
+function joinDisplayPath(parent: string, child: string) {
+  return `${parent}${preferredPathSeparator(parent)}${child}`;
+}
+
+function looksLikeWindowsPath(path: string) {
+  return /^[a-z]:[\\/]/i.test(path) || path.startsWith("\\\\") || path.includes("\\");
 }

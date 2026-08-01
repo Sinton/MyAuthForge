@@ -140,16 +140,25 @@ impl TaskManager {
         let repository = TaskRepository::new(path);
         let snapshots = repository.load()?;
         let now = Instant::now();
+        let recovered_at = Utc::now().to_rfc3339();
+        let mut interrupted = false;
         let mut store = TaskStore::default();
-        for snapshot in snapshots
+        for mut snapshot in snapshots
             .into_iter()
-            .filter(|snapshot| snapshot.status.is_terminal())
             .rev()
             .take(MAX_RETAINED_TASKS)
             .collect::<Vec<_>>()
             .into_iter()
             .rev()
         {
+            if !snapshot.status.is_terminal() {
+                interrupted = true;
+                snapshot.status = TaskStatus::Failed;
+                snapshot.phase = "interrupted".into();
+                snapshot.message = "应用进程退出，任务已中断，请重新执行".into();
+                snapshot.updated_at = recovered_at.clone();
+                snapshot.outcome = None;
+            }
             let task_id = snapshot.task_id.clone();
             store.order.push(task_id.clone());
             store.tasks.insert(
@@ -162,59 +171,67 @@ impl TaskManager {
                 },
             );
         }
-        Ok(Self {
+        let manager = Self {
             inner: Arc::new(Mutex::new(store)),
             repository: Some(repository),
-        })
+        };
+        if interrupted {
+            manager.persist_current_snapshots();
+        }
+        Ok(manager)
     }
 
     pub(crate) fn begin(&self, task_id: String, kind: TaskKind) -> CommandResult<ManagedTask> {
         validate_task_id(&task_id)?;
-        let mut store = self.store();
-        if store.tasks.contains_key(&task_id) {
-            return Err(CommandError::conflict(
-                "task_id_conflict",
-                format!("任务 ID 已存在: {task_id}"),
-            ));
-        }
-        trim_terminal_tasks(&mut store);
-        if store.tasks.len() >= MAX_RETAINED_TASKS {
-            return Err(CommandError::conflict(
-                "task_capacity_reached",
-                format!("后台任务数量已达到上限 {MAX_RETAINED_TASKS}，请等待当前任务结束"),
-            ));
-        }
-        let now = Utc::now().to_rfc3339();
-        let started = Instant::now();
-        let cancellation = TaskCancellation::default();
-        store.order.push(task_id.clone());
-        store.tasks.insert(
-            task_id.clone(),
-            TaskEntry {
-                snapshot: TaskSnapshot {
-                    task_id: task_id.clone(),
-                    kind,
-                    status: TaskStatus::Running,
-                    phase: "starting".into(),
-                    processed: 0,
-                    total: 0,
-                    counts: BTreeMap::new(),
-                    message: "任务已创建".into(),
-                    started_at: now.clone(),
-                    updated_at: now,
-                    performance: TaskPerformanceMetrics::default(),
-                    outcome: None,
+        let managed = {
+            let mut store = self.store();
+            if store.tasks.contains_key(&task_id) {
+                return Err(CommandError::conflict(
+                    "task_id_conflict",
+                    format!("任务 ID 已存在: {task_id}"),
+                ));
+            }
+            trim_terminal_tasks(&mut store);
+            if store.tasks.len() >= MAX_RETAINED_TASKS {
+                return Err(CommandError::conflict(
+                    "task_capacity_reached",
+                    format!("后台任务数量已达到上限 {MAX_RETAINED_TASKS}，请等待当前任务结束"),
+                ));
+            }
+            let now = Utc::now().to_rfc3339();
+            let started = Instant::now();
+            let cancellation = TaskCancellation::default();
+            store.order.push(task_id.clone());
+            store.tasks.insert(
+                task_id.clone(),
+                TaskEntry {
+                    snapshot: TaskSnapshot {
+                        task_id: task_id.clone(),
+                        kind,
+                        status: TaskStatus::Running,
+                        phase: "starting".into(),
+                        processed: 0,
+                        total: 0,
+                        counts: BTreeMap::new(),
+                        message: "任务已创建".into(),
+                        started_at: now.clone(),
+                        updated_at: now,
+                        performance: TaskPerformanceMetrics::default(),
+                        outcome: None,
+                    },
+                    cancellation: cancellation.clone(),
+                    started,
+                    phase_started: started,
                 },
-                cancellation: cancellation.clone(),
-                started,
-                phase_started: started,
-            },
-        );
-        Ok(ManagedTask {
-            task_id,
-            manager: self.clone(),
-            cancellation,
-        })
+            );
+            ManagedTask {
+                task_id,
+                manager: self.clone(),
+                cancellation,
+            }
+        };
+        self.persist_current_snapshots();
+        Ok(managed)
     }
 
     pub(crate) fn update_progress(&self, progress: &TaskProgressEvent) -> Option<TaskSnapshot> {
@@ -290,18 +307,22 @@ impl TaskManager {
     }
 
     pub(crate) fn cancel(&self, task_id: &str) -> CommandResult<TaskSnapshot> {
-        let mut store = self.store();
-        let entry = store.tasks.get_mut(task_id).ok_or_else(|| {
-            CommandError::not_found("task_not_found", format!("未找到任务: {task_id}"))
-        })?;
-        if !entry.snapshot.status.is_terminal() {
-            entry.cancellation.cancel();
-            entry.snapshot.status = TaskStatus::Cancelling;
-            entry.snapshot.phase = "cancelling".into();
-            entry.snapshot.message = "正在取消任务".into();
-            entry.snapshot.updated_at = Utc::now().to_rfc3339();
-        }
-        Ok(entry.snapshot.clone())
+        let snapshot = {
+            let mut store = self.store();
+            let entry = store.tasks.get_mut(task_id).ok_or_else(|| {
+                CommandError::not_found("task_not_found", format!("未找到任务: {task_id}"))
+            })?;
+            if !entry.snapshot.status.is_terminal() {
+                entry.cancellation.cancel();
+                entry.snapshot.status = TaskStatus::Cancelling;
+                entry.snapshot.phase = "cancelling".into();
+                entry.snapshot.message = "正在取消任务".into();
+                entry.snapshot.updated_at = Utc::now().to_rfc3339();
+            }
+            entry.snapshot.clone()
+        };
+        self.persist_current_snapshots();
+        Ok(snapshot)
     }
 
     fn finish(
@@ -331,7 +352,7 @@ impl TaskManager {
             entry.snapshot.message = message;
             entry.snapshot.updated_at = Utc::now().to_rfc3339();
             entry.snapshot.outcome = outcome;
-            terminal_snapshots(&store)
+            repository_snapshots(&store)
         };
         if let Some(repository) = &self.repository {
             let _ = repository.save(persisted);
@@ -342,6 +363,13 @@ impl TaskManager {
         self.inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn persist_current_snapshots(&self) {
+        let snapshots = repository_snapshots(&self.store());
+        if let Some(repository) = &self.repository {
+            let _ = repository.save(snapshots);
+        }
     }
 }
 
@@ -387,12 +415,11 @@ fn duration_ms(duration: std::time::Duration) -> u64 {
     duration.as_millis().min(u128::from(u64::MAX)) as u64
 }
 
-fn terminal_snapshots(store: &TaskStore) -> Vec<TaskSnapshot> {
+fn repository_snapshots(store: &TaskStore) -> Vec<TaskSnapshot> {
     store
         .order
         .iter()
         .filter_map(|task_id| store.tasks.get(task_id))
-        .filter(|entry| entry.snapshot.status.is_terminal())
         .map(|entry| entry.snapshot.clone())
         .collect()
 }

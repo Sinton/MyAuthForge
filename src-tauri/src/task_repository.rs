@@ -72,21 +72,38 @@ fn staging_path(path: &Path) -> PathBuf {
     path.with_extension("json.tmp")
 }
 
+fn backup_path(path: &Path) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
 fn recover_interrupted_write(path: &Path) -> Result<()> {
     let staging = staging_path(path);
-    if !path.exists() && staging.is_file() {
-        fs::rename(staging, path)?;
-    } else if staging.exists() {
+    let backup = backup_path(path);
+    if path.exists() {
         let _ = fs::remove_file(staging);
+        let _ = fs::remove_file(backup);
+    } else if staging.is_file() {
+        fs::rename(staging, path)?;
+        let _ = fs::remove_file(backup);
+    } else if backup.is_file() {
+        fs::rename(backup, path)?;
     }
     Ok(())
 }
 
 fn replace_file(staging: &Path, target: &Path) -> Result<()> {
+    let backup = backup_path(target);
+    let _ = fs::remove_file(&backup);
     if target.exists() {
-        fs::remove_file(target)?;
+        fs::rename(target, &backup)?;
     }
-    fs::rename(staging, target)?;
+    if let Err(error) = fs::rename(staging, target) {
+        if backup.exists() && !target.exists() {
+            let _ = fs::rename(&backup, target);
+        }
+        return Err(error.into());
+    }
+    let _ = fs::remove_file(backup);
     Ok(())
 }
 
@@ -94,4 +111,49 @@ fn quarantine_invalid_repository(path: &Path) {
     let invalid = path.with_extension("invalid.json");
     let _ = fs::remove_file(&invalid);
     let _ = fs::rename(path, invalid);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{TaskKind, TaskPerformanceMetrics, TaskStatus};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn restores_backup_after_interrupted_repository_replace() {
+        let root = std::env::temp_dir().join(format!(
+            "sub2api-forge-task-repository-backup-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("tasks.json");
+        let repository = TaskRepository::new(path.clone());
+        repository.save(vec![snapshot("persisted-task")]).unwrap();
+        fs::rename(&path, backup_path(&path)).unwrap();
+
+        let restored = repository.load().unwrap();
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].task_id, "persisted-task");
+        assert!(path.is_file());
+        assert!(!backup_path(&path).exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    fn snapshot(task_id: &str) -> TaskSnapshot {
+        TaskSnapshot {
+            task_id: task_id.into(),
+            kind: TaskKind::Convert,
+            status: TaskStatus::Completed,
+            phase: "completed".into(),
+            processed: 1,
+            total: 1,
+            counts: BTreeMap::new(),
+            message: "任务已完成".into(),
+            started_at: "2026-08-01T00:00:00Z".into(),
+            updated_at: "2026-08-01T00:00:01Z".into(),
+            performance: TaskPerformanceMetrics::default(),
+            outcome: None,
+        }
+    }
 }
