@@ -14,15 +14,15 @@ use crate::auth_registry::{
     apply_duplicate_marker, load_group_for_record, parse_auth_registry_entries_chunk,
 };
 use crate::events::{
-    auth_registry_batch_size, emit_inspect_result_batch, emit_task_progress,
-    inspect_result_batch_size, observe_task_workload, task_id_or_default, INSPECT_PROGRESS_EVENT,
+    auth_registry_batch_size, emit_task_progress, inspect_result_batch_size, observe_task_workload,
+    record_result_batch, task_id_or_default,
 };
 use crate::filesystem::collect_json_files;
 use crate::inspect_cache::InspectResultCache;
 use crate::tasks::ensure_task_active;
 use crate::{
-    AuthFileRecord, DomainError, InspectRequest, InspectResultBatchEvent, InspectSummary,
-    TaskCancellation, TaskProgressEvent,
+    AuthFileRecord, DomainError, InspectRequest, InspectSummary, TaskCancellation,
+    TaskProgressEvent,
 };
 use anyhow::Result;
 use chrono::Utc;
@@ -51,7 +51,6 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
 
     emit_task_progress(
         app,
-        INSPECT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.clone(),
             phase: "registry".into(),
@@ -83,7 +82,6 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
         }
         emit_task_progress(
             app,
-            INSPECT_PROGRESS_EVENT,
             TaskProgressEvent {
                 task_id: task_id.clone(),
                 phase: "registry".into(),
@@ -159,14 +157,12 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
 
     let total = preflight_results.len() + tokens.len();
     let collect_results = !request.stream_results_only.unwrap_or(false) || app.is_none();
-    let emit_result_batches = request.emit_result_batches.unwrap_or(true);
     let mut counts = BTreeMap::new();
     let mut processed = 0usize;
     let mut results = Vec::new();
 
     emit_task_progress(
         app,
-        INSPECT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.clone(),
             phase: "preflight".into(),
@@ -190,23 +186,10 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
         }
         if let Some(cache) = result_cache {
             cache.append(&task_id, &batch)?;
-        }
-        if emit_result_batches {
-            emit_inspect_result_batch(
-                app,
-                InspectResultBatchEvent {
-                    task_id: task_id.clone(),
-                    processed,
-                    total,
-                    counts: counts.clone(),
-                    results: batch,
-                    message: format!("已完成预检 {processed}/{total} 个账号"),
-                },
-            );
+            record_result_batch(app, &task_id);
         }
         emit_task_progress(
             app,
-            INSPECT_PROGRESS_EVENT,
             TaskProgressEvent {
                 task_id: task_id.clone(),
                 phase: "inspecting".into(),
@@ -264,7 +247,6 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
         batch.push(result);
         emit_task_progress(
             app,
-            INSPECT_PROGRESS_EVENT,
             TaskProgressEvent {
                 task_id: task_id.clone(),
                 phase: "inspecting".into(),
@@ -279,19 +261,7 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
             let completed_batch = std::mem::take(&mut batch);
             if let Some(cache) = result_cache {
                 cache.append(&task_id, &completed_batch)?;
-            }
-            if emit_result_batches {
-                emit_inspect_result_batch(
-                    app,
-                    InspectResultBatchEvent {
-                        task_id: task_id.clone(),
-                        processed,
-                        total,
-                        counts: counts.clone(),
-                        results: completed_batch,
-                        message: format!("已巡检 {processed}/{total} 个账号"),
-                    },
-                );
+                record_result_batch(app, &task_id);
             }
         }
     }
@@ -300,25 +270,12 @@ pub(crate) async fn inner_inspect_codex_accounts_with_cancellation(
         let completed_batch = std::mem::take(&mut batch);
         if let Some(cache) = result_cache {
             cache.append(&task_id, &completed_batch)?;
-        }
-        if emit_result_batches {
-            emit_inspect_result_batch(
-                app,
-                InspectResultBatchEvent {
-                    task_id: task_id.clone(),
-                    processed,
-                    total,
-                    counts: counts.clone(),
-                    results: completed_batch,
-                    message: format!("已巡检 {processed}/{total} 个账号"),
-                },
-            );
+            record_result_batch(app, &task_id);
         }
     }
 
     emit_task_progress(
         app,
-        INSPECT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id,
             phase: "completed".into(),

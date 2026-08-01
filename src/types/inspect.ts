@@ -7,7 +7,6 @@ export type {
   InspectBulkPreviewRequest,
   InspectRequest,
   InspectResult,
-  InspectResultBatchEvent,
   InspectResultPage,
   InspectResultPageRequest,
   InspectSummary,

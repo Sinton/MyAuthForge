@@ -35,9 +35,9 @@ impl ProtocolManifest {
             version: PROTOCOL_VERSION,
             commands: COMMAND_NAMES.iter().map(ToString::to_string).collect(),
             events: [TASK_UPDATED_EVENT]
-            .into_iter()
-            .map(ToString::to_string)
-            .collect(),
+                .into_iter()
+                .map(ToString::to_string)
+                .collect(),
         }
     }
 }

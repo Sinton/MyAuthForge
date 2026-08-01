@@ -159,11 +159,7 @@ pub(crate) fn convert_source_fingerprint(request: &ConvertRequest) -> u64 {
     hasher.finish()
 }
 
-fn emit_prepare_progress(
-    app: Option<&AppHandle>,
-    task_id: &str,
-    progress: PrepareProgress,
-) {
+fn emit_prepare_progress(app: Option<&AppHandle>, task_id: &str, progress: PrepareProgress) {
     emit_task_progress(
         app,
         TaskProgressEvent {

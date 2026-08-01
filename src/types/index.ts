@@ -36,7 +36,6 @@ export type {
   InspectResultPage,
   InspectResultPageRequest,
   InspectResult,
-  InspectResultBatchEvent,
   InspectSummary,
   InspectTaskProgress,
   ProcessFilter,
