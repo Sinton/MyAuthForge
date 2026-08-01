@@ -16,6 +16,19 @@ export function useInspectTaskRecovery({ backendTasks, currentTaskIdRef, dispatc
   const handledCompletedTaskRef = useRef("");
 
   useEffect(() => {
+    const currentTask = currentTaskIdRef.current
+      ? backendTasks?.find((task) => task.task_id === currentTaskIdRef.current)
+      : null;
+    if (currentTask && (currentTask.status === "running" || currentTask.status === "cancelling")) {
+      dispatch({
+        type: "progressUpdated",
+        progress: {
+          ...taskSnapshotToProgress(currentTask),
+          kind: currentTask.kind === "auth_registry" ? "auth-registry" : "inspect",
+        },
+      });
+      return;
+    }
     if (currentTaskIdRef.current && !recoveredTaskIdRef.current) return;
     const task = latestActiveTask(backendTasks, ["auth_registry", "inspect"]);
     if (task) {

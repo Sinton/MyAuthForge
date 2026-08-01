@@ -1,13 +1,8 @@
-use crate::events::{
-    AUTH_REGISTRY_PROGRESS_EVENT, CONVERT_PROGRESS_EVENT, INSPECT_PROGRESS_EVENT,
-    INSPECT_RESULT_BATCH_EVENT, PREFLIGHT_PROGRESS_EVENT, PREVIEW_PROGRESS_EVENT,
-    REVERSE_PROGRESS_EVENT, SPLIT_PROGRESS_EVENT,
-};
 use crate::tasks::TASK_UPDATED_EVENT;
 use serde::Serialize;
 use ts_rs::TS;
 
-pub(crate) const PROTOCOL_VERSION: u32 = 3;
+pub(crate) const PROTOCOL_VERSION: u32 = 4;
 
 const COMMAND_NAMES: &[&str] = &[
     "load_auth_directory",
@@ -39,17 +34,7 @@ impl ProtocolManifest {
         Self {
             version: PROTOCOL_VERSION,
             commands: COMMAND_NAMES.iter().map(ToString::to_string).collect(),
-            events: [
-                TASK_UPDATED_EVENT,
-                AUTH_REGISTRY_PROGRESS_EVENT,
-                INSPECT_PROGRESS_EVENT,
-                INSPECT_RESULT_BATCH_EVENT,
-                REVERSE_PROGRESS_EVENT,
-                CONVERT_PROGRESS_EVENT,
-                SPLIT_PROGRESS_EVENT,
-                PREFLIGHT_PROGRESS_EVENT,
-                PREVIEW_PROGRESS_EVENT,
-            ]
+            events: [TASK_UPDATED_EVENT]
             .into_iter()
             .map(ToString::to_string)
             .collect(),

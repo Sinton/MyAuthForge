@@ -16,18 +16,10 @@ export const TAURI_COMMAND = {
   listTasks: "list_tasks",
 } as const;
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const TAURI_EVENT = {
   taskUpdated: "task-updated",
-  authRegistryProgress: "auth-registry-progress",
-  inspectProgress: "inspect-progress",
-  inspectResultBatch: "inspect-result-batch",
-  reverseProgress: "reverse-progress",
-  convertProgress: "convert-progress",
-  splitProgress: "split-progress",
-  preflightProgress: "preflight-progress",
-  previewProgress: "preview-progress",
 } as const;
 
 export function verifyProtocolManifest(manifest: { version: number; commands: string[]; events: string[] }) {

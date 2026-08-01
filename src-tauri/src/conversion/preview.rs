@@ -1,5 +1,5 @@
 use super::effective_chunk_size;
-use crate::events::{emit_task_progress, task_id_or_default, PREVIEW_PROGRESS_EVENT};
+use crate::events::{emit_task_progress, task_id_or_default};
 use crate::prepared::{
     prepare_sub2api_source, single_source_fingerprint, PreparedKind, PreparedTaskManager,
 };
@@ -36,7 +36,6 @@ pub(crate) fn inner_preview_sub2api_with_cancellation(
     let task_id = task_id_or_default(&request.task_id, "preview");
     emit_task_progress(
         app,
-        PREVIEW_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.clone(),
             phase: "parsing".into(),
@@ -98,7 +97,6 @@ pub(crate) fn inner_preview_sub2api_with_cancellation(
                 &task_id,
                 app,
                 cancellation,
-                PREVIEW_PROGRESS_EVENT,
             )
             .and_then(|task| {
                 if let Some(manager) = prepared_tasks {
@@ -145,7 +143,6 @@ pub(crate) fn inner_preview_sub2api_with_cancellation(
     }
     emit_task_progress(
         app,
-        PREVIEW_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id,
             phase: "completed".into(),

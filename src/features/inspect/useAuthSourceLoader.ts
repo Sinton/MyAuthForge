@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject } from "react";
 import { selectDirectory, selectJsonFile } from "../../api/dialog";
 import { isTaskCancelledError } from "../../api/errors";
-import { listenAuthRegistryProgress, loadAuthDirectory } from "../../api/tauri";
+import { loadAuthDirectory } from "../../api/auth";
 import type { AppendLog } from "../../types";
 import {
   authRegistryLogDetail,
@@ -11,7 +11,6 @@ import {
 import {
   AUTH_REGISTRY_BATCH_SIZE,
   createInspectTaskId,
-  createProgressHandler,
 } from "./inspectProgress";
 import { authSourceKind, type InspectAction, type InspectState } from "./inspectState";
 
@@ -41,15 +40,7 @@ export function useAuthSourceLoader({
       resetRecoveredTask();
       dispatch({ type: "loadStarted" });
       appendLog(`加载${sourceLabel}：${path}`, "info", { path, recursive, source_kind: kind }, "inspect");
-      const progressHandler = createProgressHandler(taskId, "auth-registry", (progress) =>
-        dispatch({ type: "progressUpdated", progress }),
-      );
-      let unlisten: () => void = () => {};
       try {
-        unlisten = await listenAuthRegistryProgress((event) => {
-          if (event.task_id !== currentTaskIdRef.current) return;
-          progressHandler.push(event);
-        });
         const summary = await loadAuthDirectory({
           input_path: path,
           recursive,
@@ -73,8 +64,6 @@ export function useAuthSourceLoader({
           "inspect",
         );
       } finally {
-        progressHandler.dispose();
-        unlisten();
         if (currentTaskIdRef.current === taskId) currentTaskIdRef.current = "";
       }
     },

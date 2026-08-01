@@ -3,7 +3,7 @@ use super::forward::convert_output_candidates_for_count;
 use super::reverse::{normalized_reverse_batch_size, reverse_output_candidates_for_prepared};
 use super::split::split_output_path_candidates;
 use crate::conversion::effective_chunk_size;
-use crate::events::{emit_task_progress, task_id_or_default, PREFLIGHT_PROGRESS_EVENT};
+use crate::events::{emit_task_progress, task_id_or_default};
 use crate::prepared::{
     convert_source_fingerprint, prepare_convert_source, prepare_sub2api_source,
     single_source_fingerprint, PreparedKind, PreparedTask, PreparedTaskManager,
@@ -23,7 +23,6 @@ struct ResolveContext<'a> {
     app: Option<&'a AppHandle>,
     cancellation: Option<&'a TaskCancellation>,
     manager: Option<&'a PreparedTaskManager>,
-    event_name: &'a str,
 }
 
 struct PreparedResolution {
@@ -57,7 +56,6 @@ pub(crate) fn inner_check_output_conflicts_with_cancellation(
     let task_id = task_id_or_default(&request.task_id, "preflight");
     emit_task_progress(
         app,
-        PREFLIGHT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.clone(),
             phase: "planning".into(),
@@ -74,7 +72,6 @@ pub(crate) fn inner_check_output_conflicts_with_cancellation(
         app,
         cancellation,
         manager: prepared_tasks,
-        event_name: PREFLIGHT_PROGRESS_EVENT,
     };
     let summary = if let Some(operation) = &request.operation {
         match operation {
@@ -97,7 +94,6 @@ pub(crate) fn inner_check_output_conflicts_with_cancellation(
     ensure_task_active(cancellation)?;
     emit_task_progress(
         app,
-        PREFLIGHT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id,
             phase: "completed".into(),
@@ -261,12 +257,7 @@ fn resolve_convert_prepared(
             cleanup: false,
         });
     }
-    let task = prepare_convert_source(
-        request,
-        context.app,
-        context.cancellation,
-        context.event_name,
-    )?;
+    let task = prepare_convert_source(request, context.app, context.cancellation)?;
     store_or_cleanup(task, PreparedKind::Convert, fingerprint, context)
 }
 
@@ -290,7 +281,6 @@ fn resolve_sub2api_prepared(
         context.task_id,
         context.app,
         context.cancellation,
-        context.event_name,
     )?;
     store_or_cleanup(task, PreparedKind::Sub2api, fingerprint, context)
 }

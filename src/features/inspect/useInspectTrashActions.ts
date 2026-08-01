@@ -1,9 +1,6 @@
 import { useCallback, type Dispatch } from "react";
-import {
-  moveAuthFilesToTrash,
-  moveInspectResultsToTrash,
-  previewInspectBulkMove,
-} from "../../api/tauri";
+import { moveAuthFilesToTrash } from "../../api/auth";
+import { moveInspectResultsToTrash, previewInspectBulkMove } from "../../api/inspection";
 import { trashDirForInput } from "../../lib/path";
 import type { AppendLog, InspectBulkPreview, InspectResult } from "../../types";
 import { errorToInspectLogDetail } from "./inspectLogging";

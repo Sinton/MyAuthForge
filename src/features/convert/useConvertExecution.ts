@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { isTaskCancelledError } from "../../api/errors";
 import {
-  cancelTask,
   checkOutputConflicts,
   convertToSub2api,
-  listenConvertProgress,
-  listenPreflightProgress,
-  listenReverseProgress,
   sub2apiToCpa,
-} from "../../api/tauri";
+} from "../../api/conversion";
+import { cancelTask } from "../../api/tasks";
 import { latestActiveTask, taskSnapshotToProgress } from "../../lib/tasks";
 import type {
   AppendLog,
@@ -70,7 +67,12 @@ export function useConvertExecution({
     backendTasks?.filter((task) => !task.task_id.startsWith("source-preview-")),
     ["convert", "reverse", "preflight"],
   );
-  const visibleTaskProgress = taskProgress ?? (recoveredTask
+  const trackedTask = taskProgress
+    ? backendTasks?.find((task) => task.task_id === taskProgress.progress.task_id)
+    : null;
+  const visibleTaskProgress = trackedTask
+    ? { ...taskProgress!, progress: taskSnapshotToProgress(trackedTask) }
+    : taskProgress ?? (recoveredTask
     ? {
         kind: recoveredTask.kind === "reverse" ? "reverse" as const : recoveredTask.kind === "preflight" ? "preflight" as const : "convert" as const,
         progress: taskSnapshotToProgress(recoveredTask),
@@ -91,11 +93,7 @@ export function useConvertExecution({
       if (target.mode === "toSub2api") {
         const taskId = createConvertTaskId("convert");
         setTaskProgress({ kind: "convert", progress: initialConvertProgress(taskId, "正在准备账号合并") });
-        let unlisten = () => {};
         try {
-          unlisten = await listenConvertProgress((progress) => {
-            if (progress.task_id === taskId) setTaskProgress({ kind: "convert", progress });
-          });
           const summary = await runTask(
             "CPA/Token → Sub2API",
             () => convertToSub2api(draft.buildConvertRequest(target.outputMode, overwriteExisting, taskId, target.preparedTaskId)),
@@ -106,7 +104,6 @@ export function useConvertExecution({
             appendLog("转换摘要已生成", "success", convertLogDetail(summary), "convert");
           }
         } finally {
-          unlisten();
           setTaskProgress(null);
         }
         return;
@@ -114,11 +111,7 @@ export function useConvertExecution({
 
       const taskId = createConvertTaskId("reverse");
       setTaskProgress({ kind: "reverse", progress: initialConvertProgress(taskId, "准备反导出 CPA/Token") });
-      let unlisten = () => {};
       try {
-        unlisten = await listenReverseProgress((progress) => {
-          if (progress.task_id === taskId) setTaskProgress({ kind: "reverse", progress });
-        });
         const summary = await runTask(
           "Sub2API → CPA/Token",
           () => sub2apiToCpa(draft.buildReverseRequest(target.outputMode, overwriteExisting, taskId, target.preparedTaskId)),
@@ -129,7 +122,6 @@ export function useConvertExecution({
           appendLog("反导出已生成单账号 token JSON，refresh/access/id token 会被保留。", "info", convertLogDetail(summary), "convert");
         }
       } finally {
-        unlisten();
         setTaskProgress(null);
       }
     } catch (error) {
@@ -165,11 +157,7 @@ export function useConvertExecution({
     const taskId = createConvertTaskId("convert-preflight");
     const preparedTaskId = target.preparedTaskId ?? sourcePreview?.prepared_task_id ?? null;
     setTaskProgress({ kind: "preflight", progress: initialConvertProgress(taskId, "正在解析来源并检查输出路径") });
-    let unlisten = () => {};
     try {
-      unlisten = await listenPreflightProgress((progress) => {
-        if (progress.task_id === taskId) setTaskProgress({ kind: "preflight", progress });
-      });
       const summary = await runTask(
         "检查输出路径冲突",
         () =>
@@ -208,7 +196,6 @@ export function useConvertExecution({
     } catch (error) {
       setErrorMessage(errorMessageOf(error));
     } finally {
-      unlisten();
       setTaskProgress(null);
     }
   };

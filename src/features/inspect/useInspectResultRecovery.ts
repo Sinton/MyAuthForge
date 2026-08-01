@@ -1,5 +1,5 @@
 import { useEffect, useRef, type Dispatch } from "react";
-import { getInspectResultPage } from "../../api/tauri";
+import { getInspectResultPage } from "../../api/inspection";
 import type { AppendLog } from "../../types";
 import type { InspectAction, InspectState } from "./inspectState";
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { cancelTask, checkOutputConflicts } from "../../api/tauri";
+import { checkOutputConflicts } from "../../api/conversion";
+import { cancelTask } from "../../api/tasks";
 import type { OutputConflictRequest, OutputConflictSummary } from "../../types";
 import { convertSource, createConvertTaskId, singleJsonSource } from "./convertModel";
 import type { ConvertDraftController } from "./useConvertDraft";

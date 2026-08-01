@@ -11,9 +11,7 @@ pub(crate) use reverse::inner_sub2api_to_cpa_with_cancellation;
 use crate::conversion_plan::{
     convert_output_candidates_for_count, ensure_no_output_conflicts, split_output_path_candidates,
 };
-use crate::events::{
-    emit_task_progress, task_id_or_default, CONVERT_PROGRESS_EVENT, SPLIT_PROGRESS_EVENT,
-};
+use crate::events::{emit_task_progress, task_id_or_default};
 use crate::output_writer::{
     write_sub2api_chunks, write_sub2api_document_to_path, write_sub2api_document_to_string,
     OutputProgress,
@@ -92,7 +90,6 @@ fn run_convert_output(
     let exported_at = Utc::now().to_rfc3339();
     let progress = OutputProgress {
         app,
-        event_name: CONVERT_PROGRESS_EVENT,
         task_id,
         cancellation,
     };
@@ -144,7 +141,6 @@ fn run_convert_output(
 
     emit_task_progress(
         app,
-        CONVERT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "completed".into(),
@@ -199,7 +195,6 @@ pub(crate) fn inner_split_sub2api_with_cancellation(
         app,
         cancellation,
         prepared_tasks,
-        SPLIT_PROGRESS_EVENT,
     )?;
     let result = run_split_output(&request, &prepared, &task_id, app, cancellation);
     prepared.cleanup();
@@ -247,7 +242,6 @@ fn run_split_output(
     ensure_task_active(cancellation)?;
     let progress = OutputProgress {
         app,
-        event_name: SPLIT_PROGRESS_EVENT,
         task_id,
         cancellation,
     };
@@ -264,7 +258,6 @@ fn run_split_output(
     transaction.commit()?;
     emit_task_progress(
         app,
-        SPLIT_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "completed".into(),
@@ -303,7 +296,7 @@ fn take_or_prepare_convert(
     if let (Some(manager), Some(id)) = (prepared_tasks, request.prepared_task_id.as_deref()) {
         return manager.take(id, PreparedKind::Convert, fingerprint);
     }
-    prepare_convert_source(request, app, cancellation, CONVERT_PROGRESS_EVENT)
+    prepare_convert_source(request, app, cancellation)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -315,18 +308,10 @@ fn take_or_prepare_sub2api(
     app: Option<&AppHandle>,
     cancellation: Option<&TaskCancellation>,
     prepared_tasks: Option<&PreparedTaskManager>,
-    event_name: &str,
 ) -> Result<PreparedTask> {
     let fingerprint = single_source_fingerprint(input_path, json_content);
     if let (Some(manager), Some(id)) = (prepared_tasks, prepared_task_id) {
         return manager.take(id, PreparedKind::Sub2api, fingerprint);
     }
-    prepare_sub2api_source(
-        input_path,
-        json_content,
-        task_id,
-        app,
-        cancellation,
-        event_name,
-    )
+    prepare_sub2api_source(input_path, json_content, task_id, app, cancellation)
 }

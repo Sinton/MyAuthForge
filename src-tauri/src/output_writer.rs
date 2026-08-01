@@ -14,7 +14,6 @@ use tauri::AppHandle;
 
 pub(crate) struct OutputProgress<'a> {
     pub(crate) app: Option<&'a AppHandle>,
-    pub(crate) event_name: &'a str,
     pub(crate) task_id: &'a str,
     pub(crate) cancellation: Option<&'a TaskCancellation>,
 }
@@ -190,7 +189,6 @@ fn emit_output_progress(
 ) {
     emit_task_progress(
         progress.app,
-        progress.event_name,
         TaskProgressEvent {
             task_id: progress.task_id.into(),
             phase: "writing".into(),

@@ -177,16 +177,6 @@ pub struct TaskProgressEvent {
     pub performance: Option<TaskPerformanceMetrics>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, TS)]
-pub struct InspectResultBatchEvent {
-    pub task_id: String,
-    pub processed: usize,
-    pub total: usize,
-    pub counts: BTreeMap<String, usize>,
-    pub results: Vec<InspectResult>,
-    pub message: String,
-}
-
 #[derive(Debug, Serialize, Deserialize, TS)]
 pub struct TrashMoveItem {
     pub source: String,

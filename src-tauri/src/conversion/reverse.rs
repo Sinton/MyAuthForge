@@ -4,7 +4,7 @@ use crate::conversion_plan::{
     ensure_no_output_conflicts, normalized_reverse_batch_size,
     reverse_output_candidates_for_prepared, reverse_output_path, reverse_progress_counts,
 };
-use crate::events::{emit_task_progress, task_id_or_default, REVERSE_PROGRESS_EVENT};
+use crate::events::{emit_task_progress, task_id_or_default};
 use crate::prepared::{PreparedTask, PreparedTaskManager};
 use crate::tasks::ensure_task_active;
 use crate::token_utils::str_field;
@@ -43,7 +43,6 @@ pub(crate) fn inner_sub2api_to_cpa_with_cancellation(
         app,
         cancellation,
         prepared_tasks,
-        REVERSE_PROGRESS_EVENT,
     )?;
     let result = run_reverse_output(&request, &prepared, &task_id, app, cancellation);
     prepared.cleanup();
@@ -97,7 +96,6 @@ fn run_reverse_output(
 
     emit_task_progress(
         app,
-        REVERSE_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "writing".into(),
@@ -123,7 +121,6 @@ fn run_reverse_output(
                 let batches = batch_size.map_or(0, |size| generated.div_ceil(size));
                 emit_task_progress(
                     app,
-                    REVERSE_PROGRESS_EVENT,
                     TaskProgressEvent {
                         task_id: task_id.into(),
                         phase: "writing".into(),
@@ -203,7 +200,6 @@ fn run_reverse_output(
             let batches = batch_size.map_or(0, |size| generated.div_ceil(size));
             emit_task_progress(
                 app,
-                REVERSE_PROGRESS_EVENT,
                 TaskProgressEvent {
                     task_id: task_id.into(),
                     phase: "writing".into(),
@@ -231,7 +227,6 @@ fn run_reverse_output(
     let batches = batch_size.map_or(0, |size| generated.div_ceil(size));
     emit_task_progress(
         app,
-        REVERSE_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "completed".into(),

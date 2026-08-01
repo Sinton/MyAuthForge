@@ -36,7 +36,6 @@ export function taskPerformanceStats(performance?: TaskPerformanceMetrics | null
   if (!performance) return [];
   const parsingMs = ["parsing", "registry", "loading"]
     .reduce((total, phase) => total + (performance.phase_durations_ms[phase] ?? 0), 0);
-  const ipcBatches = performance.progress_events + performance.result_batches;
   return [
     { label: "任务耗时", value: formatDuration(performance.elapsed_ms) },
     ...(parsingMs > 0 ? [{ label: "解析耗时", value: formatDuration(parsingMs) }] : []),
@@ -46,12 +45,15 @@ export function taskPerformanceStats(performance?: TaskPerformanceMetrics | null
     ...(performance.peak_active > 0
       ? [{ label: "峰值并发", value: String(performance.peak_active), helper: `峰值排队 ${performance.peak_queued}` }]
       : []),
-    ...(ipcBatches > 0
+    ...(performance.progress_events > 0
       ? [{
-          label: "IPC 批次",
-          value: String(ipcBatches),
-          helper: `${performance.progress_events} 个进度事件 + ${performance.result_batches} 个结果批次`,
+          label: "进度事件",
+          value: String(performance.progress_events),
+          helper: "已通过统一任务总线合并推送",
         }]
+      : []),
+    ...(performance.result_batches > 0
+      ? [{ label: "缓存批次", value: String(performance.result_batches), helper: "巡检结果分批写入本地缓存" }]
       : []),
   ];
 }

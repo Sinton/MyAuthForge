@@ -28,7 +28,6 @@ pub(crate) fn prepare_convert_source(
     request: &ConvertRequest,
     app: Option<&AppHandle>,
     cancellation: Option<&TaskCancellation>,
-    event_name: &str,
 ) -> Result<PreparedTask> {
     ensure_task_active(cancellation)?;
     let fingerprint = convert_source_fingerprint(request);
@@ -48,7 +47,6 @@ pub(crate) fn prepare_convert_source(
 
     emit_prepare_progress(
         app,
-        event_name,
         &task_id,
         PrepareProgress {
             processed,
@@ -84,7 +82,6 @@ pub(crate) fn prepare_convert_source(
             processed += batch.len();
             emit_prepare_progress(
                 app,
-                event_name,
                 &task_id,
                 PrepareProgress {
                     processed,
@@ -112,7 +109,6 @@ pub(crate) fn prepare_convert_source(
             processed += 1;
             emit_prepare_progress(
                 app,
-                event_name,
                 &task_id,
                 PrepareProgress {
                     processed,
@@ -165,13 +161,11 @@ pub(crate) fn convert_source_fingerprint(request: &ConvertRequest) -> u64 {
 
 fn emit_prepare_progress(
     app: Option<&AppHandle>,
-    event_name: &str,
     task_id: &str,
     progress: PrepareProgress,
 ) {
     emit_task_progress(
         app,
-        event_name,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "parsing".into(),

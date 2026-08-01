@@ -21,7 +21,6 @@ pub(crate) fn prepare_sub2api_source(
     task_id: &str,
     app: Option<&AppHandle>,
     cancellation: Option<&TaskCancellation>,
-    event_name: &str,
 ) -> Result<PreparedTask> {
     ensure_task_active(cancellation)?;
     let fingerprint = single_source_fingerprint(input_path, json_content);
@@ -53,7 +52,7 @@ pub(crate) fn prepare_sub2api_source(
             writer.write_value(&account)?;
             accounts += 1;
             if last_emit.elapsed() >= Duration::from_millis(100) {
-                emit_sub2api_prepare_progress(app, event_name, task_id, accounts, skipped_invalid);
+                emit_sub2api_prepare_progress(app, task_id, accounts, skipped_invalid);
                 last_emit = Instant::now();
             }
             Ok(())
@@ -83,7 +82,7 @@ pub(crate) fn prepare_sub2api_source(
         }
     };
     let spool_cipher = writer.finish()?;
-    emit_sub2api_prepare_progress(app, event_name, task_id, accounts, skipped_invalid);
+    emit_sub2api_prepare_progress(app, task_id, accounts, skipped_invalid);
 
     Ok(PreparedTask {
         id: String::new(),
@@ -118,14 +117,12 @@ pub(crate) fn single_source_fingerprint(
 
 fn emit_sub2api_prepare_progress(
     app: Option<&AppHandle>,
-    event_name: &str,
     task_id: &str,
     accounts: usize,
     skipped_invalid: usize,
 ) {
     emit_task_progress(
         app,
-        event_name,
         TaskProgressEvent {
             task_id: task_id.into(),
             phase: "parsing".into(),

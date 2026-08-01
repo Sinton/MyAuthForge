@@ -1,13 +1,13 @@
 import { useCallback, type Dispatch, type MutableRefObject } from "react";
 import { isTaskCancelledError } from "../../api/errors";
-import { cancelTask, getInspectResultPage, inspectCodexAccounts, listenInspectProgress } from "../../api/tauri";
+import { getInspectResultPage, inspectCodexAccounts } from "../../api/inspection";
+import { cancelTask } from "../../api/tasks";
 import { buildInspectionMetrics } from "../../lib/inspectRules";
 import type { AppendLog, InspectSummary, RunTask } from "../../types";
 import { appendAnomalyLogs, errorToInspectLogDetail, inspectionLogDetail } from "./inspectLogging";
 import {
   INSPECT_CACHE_BATCH_SIZE,
   createInspectTaskId,
-  createProgressHandler,
   initialInspectProgress,
 } from "./inspectProgress";
 import type { InspectAction, InspectState } from "./inspectState";
@@ -36,16 +36,8 @@ export function useCodexInspection({
     currentTaskIdRef.current = taskId;
     resetRecoveredTask();
     dispatch({ type: "inspectStarted", progress: initialInspectProgress(taskId) });
-    const progressHandler = createProgressHandler(taskId, "inspect", (progress) =>
-      dispatch({ type: "progressUpdated", progress }),
-    );
-    let unlistenProgress: () => void = () => {};
     let summary: InspectSummary | undefined;
     try {
-      unlistenProgress = await listenInspectProgress((event) => {
-        if (event.task_id !== currentTaskIdRef.current) return;
-        progressHandler.push(event);
-      });
       summary = await runTask(
         "Codex 账号巡检（本机）",
         () =>
@@ -60,7 +52,6 @@ export function useCodexInspection({
             task_id: taskId,
             batch_size: INSPECT_CACHE_BATCH_SIZE,
             stream_results_only: true,
-            emit_result_batches: false,
           }),
         "inspect",
       );
@@ -70,8 +61,6 @@ export function useCodexInspection({
         appendLog("巡检任务未完成", "error", errorToInspectLogDetail(error, { task_id: taskId }), "inspect");
       }
     } finally {
-      progressHandler.dispose();
-      unlistenProgress();
       if (currentTaskIdRef.current === taskId) currentTaskIdRef.current = "";
     }
 

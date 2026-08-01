@@ -310,8 +310,6 @@ pub struct InspectRequest {
     pub batch_size: Option<usize>,
     #[serde(default)]
     pub stream_results_only: Option<bool>,
-    #[serde(default)]
-    pub emit_result_batches: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, TS)]

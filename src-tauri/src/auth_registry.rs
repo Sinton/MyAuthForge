@@ -3,7 +3,6 @@ use crate::auth::{
 };
 use crate::events::{
     auth_registry_batch_size, emit_task_progress, observe_task_workload, task_id_or_default,
-    AUTH_REGISTRY_PROGRESS_EVENT,
 };
 use crate::filesystem::{collect_json_files, is_json_file, unique_trash_destination};
 use crate::tasks::ensure_task_active;
@@ -52,7 +51,6 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
 
     emit_task_progress(
         app,
-        AUTH_REGISTRY_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id: task_id.clone(),
             phase: "loading".into(),
@@ -84,7 +82,6 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
 
         emit_task_progress(
             app,
-            AUTH_REGISTRY_PROGRESS_EVENT,
             TaskProgressEvent {
                 task_id: task_id.clone(),
                 phase: "loading".into(),
@@ -99,7 +96,6 @@ pub(crate) async fn inner_load_auth_directory_with_cancellation(
 
     emit_task_progress(
         app,
-        AUTH_REGISTRY_PROGRESS_EVENT,
         TaskProgressEvent {
             task_id,
             phase: "completed".into(),

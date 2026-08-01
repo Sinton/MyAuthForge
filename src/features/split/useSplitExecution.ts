@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import {
-  cancelTask,
   checkOutputConflicts,
-  listenPreflightProgress,
-  listenSplitProgress,
   previewSub2api,
   splitSub2api,
-} from "../../api/tauri";
+} from "../../api/conversion";
+import { cancelTask } from "../../api/tasks";
 import { latestActiveTask, taskSnapshotToProgress } from "../../lib/tasks";
 import { createSharedSource } from "../../lib/workflow";
 import type {
@@ -47,7 +45,12 @@ export function useSplitExecution({ busy, runTask, backendTasks, onSharedSourceC
   const [taskProgress, setTaskProgress] = useState<ActiveSplitProgress | null>(null);
 
   const recoveredTask = latestActiveTask(backendTasks, ["split", "preflight"]);
-  const visibleTaskProgress = taskProgress ?? (recoveredTask
+  const trackedTask = taskProgress
+    ? backendTasks?.find((task) => task.task_id === taskProgress.progress.task_id)
+    : null;
+  const visibleTaskProgress = trackedTask
+    ? { ...taskProgress!, progress: taskSnapshotToProgress(trackedTask) }
+    : taskProgress ?? (recoveredTask
     ? {
         kind: recoveredTask.kind === "preflight" ? "preflight" as const : "split" as const,
         progress: taskSnapshotToProgress(recoveredTask),
@@ -86,11 +89,7 @@ export function useSplitExecution({ busy, runTask, backendTasks, onSharedSourceC
     setErrorMessage("");
     const taskId = createSplitTaskId("split");
     setTaskProgress({ kind: "split", progress: initialSplitProgress(taskId) });
-    let unlisten = () => {};
     try {
-      unlisten = await listenSplitProgress((progress) => {
-        if (progress.task_id === taskId) setTaskProgress({ kind: "split", progress });
-      });
       const result = await runTask(
         "Sub2API 分片",
         () => splitSub2api(buildSplitRequest(draft.draft, {
@@ -114,7 +113,6 @@ export function useSplitExecution({ busy, runTask, backendTasks, onSharedSourceC
     } catch (error) {
       setErrorMessage(errorMessageOf(error));
     } finally {
-      unlisten();
       setTaskProgress(null);
     }
   };
@@ -124,11 +122,7 @@ export function useSplitExecution({ busy, runTask, backendTasks, onSharedSourceC
     setErrorMessage("");
     const taskId = createSplitTaskId("split-preflight");
     setTaskProgress({ kind: "preflight", progress: initialSplitProgress(taskId) });
-    let unlisten = () => {};
     try {
-      unlisten = await listenPreflightProgress((progress) => {
-        if (progress.task_id === taskId) setTaskProgress({ kind: "preflight", progress });
-      });
       const conflictSummary = await runTask(
         "检查输出路径冲突",
         () => checkOutputConflicts({
@@ -149,7 +143,6 @@ export function useSplitExecution({ busy, runTask, backendTasks, onSharedSourceC
     } catch (error) {
       setErrorMessage(errorMessageOf(error));
     } finally {
-      unlisten();
       setTaskProgress(null);
     }
   };

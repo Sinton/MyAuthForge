@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { listenTaskUpdated, listTasks } from "../api/tauri";
+import { listenTaskUpdated, listTasks } from "../api/tasks";
 import type { TaskSnapshot } from "../types";
 
 const ACTIVE_TASK_STATUSES = new Set<TaskSnapshot["status"]>(["running", "cancelling"]);

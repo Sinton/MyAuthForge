@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getProtocolManifest } from "../api/tauri";
+import { getProtocolManifest } from "../api/protocolClient";
 import { verifyProtocolManifest } from "../api/protocol";
 
 export function useProtocolGuard() {
